@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Korálová laguna: architektura</title>
+<meta name="claude:search" content="Analýza žánru match-3 s akváriem na příkladu hry Fishdom a z ní odvozená herní a technická architektura vlastní hry Korálová laguna na šířku. Obsahuje měny, životy, úrovně, obtížnost, vzorce, minihry, grafiku, vrstvy kódu, datové modely, testování a plán vývoje. Herní design dokument a architektonický návrh.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Nunito:wght@400;700;800&display=swap">
+<style>
+/* VOICE  pracovní dokument, klidný a přehledný
+   IDEA   lodní deník výpravy: námořní modrá obálka, čisté stránky uvnitř
+   PICTURE herní smyčka jako koloběh mezi úrovní, akváriem a životy
+   COLOUR hluboké moře #052a44, tyrkys #2fd3e0, korálová #ff6b5a jako akcent, bílé stránky
+   TYPE   Baloo 2 nadpisy + Nunito text
+   LAYOUT obálka se závěrem a schématem, pak jeden sloupec textu do 860 px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#071a28);--ink:light-dark(#10222f,#e6f3f8);--mute:light-dark(#4d6573,#9fbccb);--line:light-dark(#d6e3ea,#1d3b4f);--soft:light-dark(#f1f7fa,#0c2738);--sea:#052a44;--aqua:#2fd3e0;--coral:#ff6b5a;--link:light-dark(#0a6f8f,#6fdcec)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Nunito,system-ui,sans-serif;overflow-x:clip}
+.cover{background:var(--sea);color:#eaf7fb;padding:clamp(28px,5vw,64px) max(5vw,16px)}
+.cover .in{max-width:1240px;margin:0 auto;display:grid;gap:clamp(20px,4vw,48px);grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.cover .in{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center}}
+.cover h1{font:800 clamp(34px,5vw,52px)/1.05 'Baloo 2',Nunito,sans-serif;margin:0 0 6px;letter-spacing:-.02em;text-wrap:balance}
+.cover .meta{color:#9fd3e2;font-size:15px;margin:0 0 18px}
+.concl p{margin:0;font-size:18px;color:#dff3f9}
+.concl strong{color:#fff}
+.loop{width:100%;height:auto;display:block}
+.loop text{font:700 15px Nunito,sans-serif;fill:#eaf7fb}
+.loop .t{font:800 19px 'Baloo 2',sans-serif}
+nav.scroll{display:flex;gap:6px;overflow-x:auto;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:2}}
+nav a{flex:none;padding:8px 12px;border-radius:999px;color:var(--ink);text-decoration:none;font-weight:700;font-size:14px;white-space:nowrap}
+nav a:hover{background:var(--soft)}
+main{max-width:860px;margin:0 auto;padding:12px max(5vw,16px) 64px}
+html{scroll-padding-top:72px}
+h2{font:800 32px/1.1 'Baloo 2',Nunito,sans-serif;margin:56px 0 12px;padding-top:20px;border-top:3px solid var(--aqua);letter-spacing:-.01em}
+h3{font:800 21px/1.25 Nunito,sans-serif;margin:28px 0 8px}
+a{color:var(--link)}
+hr{display:none}
+.scroll{overflow-x:auto;margin:14px 0}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{font-weight:800;background:var(--soft)}
+pre{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:14px;font-size:13.5px;line-height:1.45;overflow-x:auto}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em}
+:not(pre)>code{background:var(--soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+blockquote{margin:16px 0;padding:10px 16px;border-left:4px solid var(--coral);background:var(--soft);border-radius:0 10px 10px 0}
+li{margin:4px 0}
+@media(max-width:600px){body{font-size:16px}table{font-size:13px}th,td{padding:6px 5px}h2{font-size:27px}}
+</style>
+</head>
+<body>
+<header class="cover"><div class="in">
+  <div>
+    <h1>Korálová laguna: analýza žánru a architektura</h1>
+    <p class="meta">Autor: Petr Fait · 7. 12. 2026 · verze 1.0.0</p>
+    <div class="concl">
+<p><strong>Závěr:</strong> Fishdom stojí na čtyřech pilířích: match-3 úrovně, dvě měny (mince a diamanty), životy a akvárium, které hráče motivuje se vracet. Korálovou lagunu stavíme jako <strong>samostatnou hru stejného žánru na šířku</strong> s vlastním světem, vlastními prvky a férovější ekonomikou. Technicky doporučuji <strong>TypeScript + Phaser 3 + Capacitor</strong>: herní jádro je čistá, deterministická a testovatelná logika, vykreslování je oddělená vrstva a úrovně jsou data (JSON), ne kód. MVP má 60 úrovní, 1 akvárium, životy, mince a 1 minihru.</p>
+</div>
+  </div>
+  <svg class="loop" viewBox="0 0 560 360" role="img" aria-label="Herní smyčka: úroveň dává mince a hvězdy, akvárium dává krásu a odemyká další akvária, péče o akvárium dává perly, perly kupují boostery a životy pro úrovně.">
+    <defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#2fd3e0"/></marker></defs>
+    <g fill="none" stroke="#2fd3e0" stroke-width="4" marker-end="url(#ar)" stroke-linecap="round">
+      <path d="M190 92Q280 40 370 92"/><path d="M450 150Q480 210 420 262"/><path d="M330 296Q280 320 230 296"/><path d="M110 262Q60 210 104 154"/>
+    </g>
+    <g><rect x="40" y="70" width="160" height="82" rx="18" fill="#ff6b5a"/><text class="t" x="120" y="105" text-anchor="middle" fill="#2a0a05" style="fill:#2a0a05">Úroveň</text><text x="120" y="130" text-anchor="middle" style="fill:#2a0a05">match-3, tahy</text></g>
+    <g><rect x="360" y="70" width="170" height="82" rx="18" fill="#0f5d86"/><text class="t" x="445" y="105" text-anchor="middle">Akvárium</text><text x="445" y="130" text-anchor="middle">krása ★★★</text></g>
+    <g><rect x="330" y="252" width="190" height="82" rx="18" fill="#0f5d86"/><text class="t" x="425" y="287" text-anchor="middle">Péče</text><text x="425" y="312" text-anchor="middle">krmení, čištění</text></g>
+    <g><rect x="40" y="252" width="190" height="82" rx="18" fill="#ffc93c"/><text class="t" x="135" y="287" text-anchor="middle" style="fill:#2b1d00">Perly a životy</text><text x="135" y="312" text-anchor="middle" style="fill:#2b1d00">boostery, 5 ❤</text></g>
+    <text x="280" y="38" text-anchor="middle">mince + hvězdy</text>
+    <text x="512" y="212" text-anchor="end">bonusy</text>
+    <text x="280" y="350" text-anchor="middle">perly</text>
+    <text x="20" y="212">pokus</text>
+  </svg>
+</div></header>
+<nav class="scroll" aria-label="Kapitoly"><a href="#1-analyza-fishdomu">Analýza Fishdomu</a><a href="#2-co-prevzit-a-co-udelat-jinak">Co převzít a co udělat jinak</a><a href="#3-herni-design-koralove-laguny">Herní design Korálové laguny</a><a href="#4-vypocty-a-vzorce">Výpočty a vzorce</a><a href="#5-grafika-a-ux-na-sirku">Grafika a UX na šířku</a><a href="#6-technicka-architektura">Technická architektura</a><a href="#7-datove-modely">Datové modely</a><a href="#8-testovani-a-vyvazovani">Testování a vyvažování</a><a href="#9-plan-vyvoje">Plán vývoje</a><a href="#10-pokyny-pro-vyvoj-pravidla-architektury">Pokyny pro vývoj (pravidla architektury)</a><a href="#zdroje">Zdroje</a></nav>
+<main>
+
+<hr>
+<h2 id="1-analyza-fishdomu">1. Analýza Fishdomu</h2><p>Fishdom (Playrix) je mobilní match-3 hra s metahrou zařizování akvárií. Údaje níže pocházejí z oficiálního centra nápovědy Playrix a z průvodců třetích stran. Hra se průběžně mění, takže čísla od třetích stran berte jako orientační. Neověřené údaje jsou označené.</p>
+<h3 id="11-herni-smycka">1.1 Herní smyčka</h3><pre><code> ┌─────────────┐  výhra: mince,   ┌──────────────┐  krása akvária   ┌─────────────────┐
+ │ match-3     │ ───────────────► │ akvárium     │ ───────────────► │ 3 hvězdy krásy  │
+ │ úroveň      │  hvězdy, šance   │ ryby, dekor  │                  │ → další akvárium│
+ └─────▲───────┘  na diamanty     └──────┬───────┘                  └─────────────────┘
+       │ prohra = −1 život               │ krmení / čištění = mince, občas diamant
+       │                                 ▼
+ ┌─────┴───────┐   diamanty: boostery, tahy navíc, doplnění životů
+ │ životy (5)  │ ◄──────────────────────────────────────────────── obchod / eventy
+ └─────────────┘
+</code></pre>
+<h3 id="12-meny">1.2 Měny</h3><div class="scroll"><table><thead><tr>
+<th>Měna</th>
+<th>K čemu slouží</th>
+<th>Jak ji hráč získá</th>
+</tr>
+</thead><tbody><tr>
+<td><strong>Mince</strong></td>
+<td>nákup ryb a dekorací do akvária</td>
+<td>výhra v úrovni, minihry, krmení ryb (i u přátel), čištění akvária</td>
+</tr>
+<tr>
+<td><strong>Diamanty</strong> (prémiová)</td>
+<td>boostery, tahy navíc v úrovni, doplnění životů</td>
+<td>sbírání hvězd, jednorázové bonusy (propojení účtu, newsletter), krmení a čištění (občas), eventy, nákup</td>
+</tr>
+</tbody></table></div><ul>
+<li>Mince a diamanty <strong>nejde navzájem směnit</strong>. To je klíčové designové rozhodnutí: metahra (akvárium) a obtížnost (diamanty) mají oddělené ekonomiky.</li>
+<li>Prodej předmětu z akvária vrátí jen <strong>50 % ceny</strong> a sníží krásu akvária.</li>
+</ul>
+<h3 id="13-zivoty">1.3 Životy</h3><ul>
+<li>Maximum je <strong>5 životů</strong>. Prohraná úroveň stojí 1 život.</li>
+<li>Životy se obnovují časem, posílají si je členové týmu a dají se doplnit za diamanty. Za poslání života zpět hráč dostane mince (třetí strana).</li>
+<li>Existují časově omezené odměny <strong>„neomezené životy“</strong> (např. 30 min až několik hodin).</li>
+<li><strong>Gold Pass</strong> (placená sezónní propustka) zvyšuje maximum na <strong>8 životů</strong>.</li>
+</ul>
+<h3 id="14-urovne">1.4 Úrovně</h3><ul>
+<li><strong>Typy cílů:</strong> sesbírat X kusů daného předmětu (hvězdice, mušle, perly…), dosáhnout skóre, odstranit překážky. U překážek je cílem nejčastěji vyzvednout zlaté nugety.</li>
+<li><strong>Omezení:</strong> pevný počet tahů. Po vyčerpání tahů nabídne hra tahy navíc za diamanty, což je hlavní místo monetizace.</li>
+<li><strong>Obtížnost:</strong> běžné, <strong>Hard</strong> a <strong>Super Hard</strong> úrovně. Těžké úrovně dávají za výhru na první pokus diamanty (třetí strana).</li>
+<li><strong>Překážky:</strong> např. žula, kterou podle průvodců rozbijí jen boostery, bahno/písek, bedny, zlaté nugety k vyzvednutí.</li>
+<li><strong>Rozsah:</strong> podle průvodce z roku 2026 přes <strong>19 500 úrovní</strong> a zhruba <strong>50 nových každý týden</strong> (neověřeno oficiálně).</li>
+</ul>
+<h3 id="15-specialni-prvky-a-boostery">1.5 Speciální prvky a boostery</h3><p>Přesná pravidla se mezi verzemi a zdroji liší. Shoda panuje v principu, ne v číslech.</p>
+<div class="scroll"><table><thead><tr>
+<th>Prvek</th>
+<th>Jak vzniká (dle průvodců)</th>
+<th>Účinek (orientačně)</th>
+</tr>
+</thead><tbody><tr>
+<td>Blesk / raketa</td>
+<td>4 v řadě</td>
+<td>vyčistí řádek nebo sloupec</td>
+</tr>
+<tr>
+<td>Bomba</td>
+<td>5 kamenů do L nebo T</td>
+<td>výbuch v okolí (poloměr ~2)</td>
+</tr>
+<tr>
+<td>Dynamit</td>
+<td>6 kamenů</td>
+<td>větší výbuch (poloměr ~3)</td>
+</tr>
+<tr>
+<td>Hlavice (warhead)</td>
+<td>7 kamenů</td>
+<td>velký výbuch nebo kříž přes několik řádků a sloupců</td>
+</tr>
+<tr>
+<td>Duhová mušle</td>
+<td>5 v řadě</td>
+<td>smaže všechny kameny jedné barvy</td>
+</tr>
+</tbody></table></div><ul>
+<li><strong>Kombinace</strong> dvou speciálních prvků prohozením spolu dají silnější efekt, např. bomba + blesk nebo dva blesky, a výbuchy spouštějí řetězové reakce.</li>
+<li><strong>Boostery před úrovní:</strong> úroveň začíná s bombou nebo dynamitem na desce.</li>
+<li><strong>Boostery v úrovni:</strong> např. kladivo, které rozbije jeden kámen. Použití nestojí tah.</li>
+</ul>
+<h3 id="16-akvarium-metahra">1.6 Akvárium (metahra)</h3><ul>
+<li>Za mince hráč kupuje <strong>ryby a dekorace</strong>. Každý předmět přidá body <strong>krásy</strong>.</li>
+<li>Za dosažené prahy krásy získá <strong>hvězdy krásy</strong>. Po <strong>3 hvězdách</strong> se odemkne <strong>další akvárium</strong>.</li>
+<li><strong>Hlad:</strong> nově koupené ryby mají hlad hned, pak zhruba <strong>jednou za 12 hodin</strong>, a to jen v posledních 3 odemčených akváriích, dokud nejsou dokončená. Nakrmení ryby se odvděčí mincemi, občas diamantem.</li>
+<li><strong>Čištění:</strong> akvárium se postupně špiní. Hráč ho vyčistí houbou tažením a dostane mince nebo diamant.</li>
+</ul>
+<h3 id="17-minihry">1.7 Minihry</h3><ul>
+<li>Občas <strong>nahradí běžnou úroveň</strong>: krátká logická záchrana rybky. Hráč vytahuje kolíky, otáčí lopatky nebo přesouvá trubky, aby rybku nesnědl žralok, krabi nebo medúza.</li>
+<li>Při neúspěchu jde minihru zkusit znovu. Odměnou jsou mince a diamanty.</li>
+</ul>
+<h3 id="18-eventy-a-monetizace">1.8 Eventy a monetizace</h3><ul>
+<li><strong>Sezónní výzvy</strong> se zdarma a placenou větví (Gold Pass): poukázky, neomezené boostery, sezónní dekorace a mazlíčci, <strong>diamantový sejf</strong> (body → klíče → diamanty, jen s Gold Passem).</li>
+<li><strong>Eventy</strong> jako Diamond Rush nebo hledání pokladu, týmy, posílání životů.</li>
+<li>Recenze hráčů kritizují stále agresivnější monetizaci a zdražování propustky. Je to anekdotické, ale jako varování užitečné.</li>
+</ul>
+<h3 id="19-proc-to-funguje-psychologie-smycky">1.9 Proč to funguje (psychologie smyčky)</h3><ol>
+<li><strong>Krátká relace</strong> (1–3 min na úroveň) a jasný cíl.</li>
+<li><strong>Viditelný pokrok</strong> mimo úrovně: akvárium roste i ve dnech, kdy se nedaří.</li>
+<li><strong>Životy dávkují hraní.</strong> Hráč se vrací za 30–60 minut.</li>
+<li><strong>Těsné prohry</strong> (chybí 1–2 kusy) nabízejí tahy navíc ve chvíli, kdy je ochota platit nejvyšší.</li>
+<li><strong>Péče o ryby</strong> (hlad a čistota) vytváří důvod se vrátit, i když hráč zrovna nechce hrát úrovně.</li>
+</ol>
+<hr>
+<h2 id="2-co-prevzit-a-co-udelat-jinak">2. Co převzít a co udělat jinak</h2><p><strong>Převzít (žánrové principy, ne obsah):</strong> dvě oddělené měny, životy s časovou obnovou, akvárium s krásou a hvězdami, cíle úrovní, speciální prvky z větších shod, minihry jako přestávka, sezónní eventy.</p>
+<p><strong>Neprovádět:</strong> jméno, postavy, konkrétní grafiku, ikonografii, texty, úrovně ani názvy prvků Fishdomu. Všechny prvky mají vlastní tvar, jméno i pravidla (viz kap. 3).</p>
+<p><strong>Udělat lépe:</strong></p>
+<div class="scroll"><table><thead><tr>
+<th>Problém v žánru</th>
+<th>Naše řešení</th>
+</tr>
+</thead><tbody><tr>
+<td>tvrdé paywally (úrovně ladění na 20–35 pokusů)</td>
+<td>cíl pro těžké úrovně je 4–8 pokusů a ochrana proti frustraci (kap. 4.6)</td>
+</tr>
+<tr>
+<td>tahy navíc jen za prémiovou měnu</td>
+<td>po prohře 1× denně tahy zdarma za odměněnou reklamu nebo za mince</td>
+</tr>
+<tr>
+<td>diamanty skryté za propustkou</td>
+<td>sejf naplnitelný i bez placení, jen pomaleji</td>
+</tr>
+<tr>
+<td>náhoda na začátku úrovně</td>
+<td>generátor zaručí, že první deska má aspoň 3 platné tahy a žádnou hotovou shodu</td>
+</tr>
+<tr>
+<td>hlad trestá absenci</td>
+<td>ryby nikdy neumřou. Hlad jen sníží bonus z akvária, žádná ztráta.</td>
+</tr>
+</tbody></table></div><hr>
+<h2 id="3-herni-design-koralove-laguny">3. Herní design Korálové laguny</h2><h3 id="31-herni-smycka">3.1 Herní smyčka</h3><pre><code>ÚROVEŇ ──výhra──► mince + hvězdy ──► AKVÁRIUM (krása ★★★) ──► nové akvárium + nová sada prvků
+   ▲  └─prohra──► −1 život                    │
+   │                                          ├─ krmení / čištění → mince, perly
+   └──── perly: boostery, tahy navíc ◄────────┘
+           (každá 10. úroveň = minihra)
+</code></pre>
+<h3 id="32-meny">3.2 Měny</h3><div class="scroll"><table><thead><tr>
+<th>Měna</th>
+<th>Role</th>
+<th>Zdroj</th>
+<th>Utrácí se za</th>
+</tr>
+</thead><tbody><tr>
+<td><strong>Mince</strong></td>
+<td>měkká měna, metahra</td>
+<td>úrovně, minihry, péče o akvárium</td>
+<td>ryby, dekorace, tahy navíc (dražší varianta)</td>
+</tr>
+<tr>
+<td><strong>Perly</strong></td>
+<td>tvrdá měna</td>
+<td>hvězdy (každé 3), těžké úrovně na 1. pokus, denní úkoly, eventy, nákup</td>
+<td>boostery, tahy navíc, životy</td>
+</tr>
+<tr>
+<td><strong>Životy</strong></td>
+<td>dávkování</td>
+<td>obnova 1 / 30 min, max 5</td>
+<td>pokus o úroveň</td>
+</tr>
+</tbody></table></div><p>Měny se nesměňují. Všechny ceny a odměny leží v konfiguraci <code>economy.json</code>, ne v kódu.</p>
+<h3 id="33-herni-deska">3.3 Herní deska</h3><ul>
+<li>Mřížka až <strong>9 × 9</strong>, maska tvaru (díry, nepravidelné tvary), 5–6 barev kamenů podle obtížnosti.</li>
+<li>Kameny (vlastní sada): mušle, hvězdice, perla, mořské sklo, ježovka, lístek chaluhy.</li>
+<li><strong>Gravitace</strong> shora dolů, na pokročilých úrovních i portály a skluzy.</li>
+<li>Prohození je platné, jen když vznikne shoda, nebo když se prohazují dva speciální prvky.</li>
+</ul>
+<h3 id="34-specialni-prvky-vlastni">3.4 Speciální prvky (vlastní)</h3><div class="scroll"><table><thead><tr>
+<th>Prvek</th>
+<th>Vzniká z</th>
+<th>Účinek</th>
+</tr>
+</thead><tbody><tr>
+<td><strong>Proud</strong> (vodorovný/svislý)</td>
+<td>4 v řadě</td>
+<td>vyčistí celý řádek / sloupec</td>
+</tr>
+<tr>
+<td><strong>Vír</strong></td>
+<td>L nebo T (5 kamenů)</td>
+<td>výbuch 5 × 5 (poloměr 2)</td>
+</tr>
+<tr>
+<td><strong>Gejzír</strong></td>
+<td>6 kamenů v jedné skupině</td>
+<td>výbuch poloměru 3 + rozhodí 3 proudy</td>
+</tr>
+<tr>
+<td><strong>Perleťová lastura</strong></td>
+<td>5 v řadě</td>
+<td>smaže všechny kameny barvy, se kterou byla prohozena</td>
+</tr>
+</tbody></table></div><p><strong>Matice kombinací</strong> (prohození dvou speciálních):</p>
+<div class="scroll"><table><thead><tr>
+<th></th>
+<th>Proud</th>
+<th>Vír</th>
+<th>Gejzír</th>
+<th>Lastura</th>
+</tr>
+</thead><tbody><tr>
+<td><strong>Proud</strong></td>
+<td>kříž (řádek + sloupec)</td>
+<td>kříž široký 3</td>
+<td>3 řádky + 3 sloupce</td>
+<td>všechny kameny barvy se mění na proudy a spustí se</td>
+</tr>
+<tr>
+<td><strong>Vír</strong></td>
+<td></td>
+<td>výbuch poloměru 4</td>
+<td>výbuch poloměru 5</td>
+<td>barva se mění na víry</td>
+</tr>
+<tr>
+<td><strong>Gejzír</strong></td>
+<td></td>
+<td></td>
+<td>celá deska kromě nezničitelných</td>
+<td>barva se mění na gejzíry</td>
+</tr>
+<tr>
+<td><strong>Lastura</strong></td>
+<td></td>
+<td></td>
+<td></td>
+<td>vyčistí celou desku</td>
+</tr>
+</tbody></table></div><h3 id="35-prekazky-vlastni">3.5 Překážky (vlastní)</h3><div class="scroll"><table><thead><tr>
+<th>Překážka</th>
+<th>Vrstvy</th>
+<th>Odstraní se</th>
+</tr>
+</thead><tbody><tr>
+<td><strong>Písek</strong> (pod kamenem)</td>
+<td>1–2</td>
+<td>shodou na políčku</td>
+</tr>
+<tr>
+<td><strong>Ledová krusta</strong> (na kameni)</td>
+<td>1–3</td>
+<td>shodou nebo výbuchem; kámen se nehne</td>
+</tr>
+<tr>
+<td><strong>Síť</strong> (zamčený kámen)</td>
+<td>1</td>
+<td>shodou s ním, pak se uvolní</td>
+</tr>
+<tr>
+<td><strong>Bedna</strong></td>
+<td>1–3</td>
+<td>shodou vedle ní nebo výbuchem</td>
+</tr>
+<tr>
+<td><strong>Korálová skála</strong></td>
+<td>∞</td>
+<td>jen speciálním prvkem nebo boosterem</td>
+</tr>
+<tr>
+<td><strong>Bahno</strong> (šíří se)</td>
+<td>1</td>
+<td>shodou vedle; když se v tahu žádné nezničí, rozšíří se o 1 políčko</td>
+</tr>
+<tr>
+<td><strong>Kotva</strong> (předmět k vyzvednutí)</td>
+<td>–</td>
+<td>musí propadnout na spodní okraj</td>
+</tr>
+</tbody></table></div><p>Nová překážka se vždy představí <strong>samostatnou výukovou úrovní</strong> a dalšími 2–3 lehkými úrovněmi.</p>
+<h3 id="36-cile-urovni">3.6 Cíle úrovní</h3><p><code>collect</code> (sesbírej kameny) · <code>clear</code> (odstraň písek, led, bedny) · <code>drop</code> (vyzvedni kotvy) · <code>score</code> (jen jako doplněk) · kombinace 1–3 cílů.</p>
+<h3 id="37-boostery">3.7 Boostery</h3><ul>
+<li><strong>Před úrovní</strong> (perly): Vír na startu, Proud na startu, +3 tahy.</li>
+<li><strong>V úrovni</strong> (nestojí tah): Kladívko (1 políčko), Harpuna (řádek), Vlna (zamíchá desku).</li>
+<li>Prvních 5 kusů každého boosteru dostane hráč zdarma při jeho představení.</li>
+</ul>
+<h3 id="38-akvaria-metahra">3.8 Akvária (metahra)</h3><ul>
+<li>Každé akvárium má téma (útes, vrak, ledová laguna, sopečný průduch…), 12–20 předmětů a 3 prahy krásy.</li>
+<li><strong>Krása</strong> = součet krásy předmětů. Hvězdy jsou na 33 %, 66 % a 100 % maxima.</li>
+<li><strong>Péče:</strong> hlad každých 8 h (jen poslední 2 akvária), špína po 24 h. Odměna za péči je malá, aby nenahradila hraní úrovní.</li>
+<li><strong>Prodej</strong> vrací 50 %, ale nesníží hvězdu, která už byla získaná (férovější).</li>
+</ul>
+<h3 id="39-minihry-vlastni">3.9 Minihry (vlastní)</h3><p>Každá 10. úroveň a jako denní bonus. Hráč má 3 pokusy, nestojí životy.</p>
+<ol>
+<li><strong>Stavidla:</strong> posouvání přepážek tak, aby voda doputovala k vyschlé rybce a láva ne.</li>
+<li><strong>Potrubí:</strong> otáčení dílků potrubí, které spojí zdroj vody s akváriem.</li>
+<li><strong>Proud:</strong> nastavení směru proudu šipkami, aby rybka proplula mezi medúzami.</li>
+</ol>
+<p>Minihry sdílejí jádro „mřížka + fyzika částic vody“. Každá další minihra je pak hlavně nová data.</p>
+<h3 id="310-eventy-a-retence">3.10 Eventy a retence</h3><ul>
+<li><strong>Denní úkoly</strong> (3 denně) a <strong>série výher</strong> (3 výhry v řadě dají Vír na startu).</li>
+<li><strong>Sezóna</strong> (4 týdny): body za výhry, odměny ve dvou větvích. Placená větev jen zrychluje a zkrášluje, neodemyká obsah.</li>
+<li><strong>Týmy a dárky životů:</strong> až ve fázi 4, vyžadují backend.</li>
+</ul>
+<hr>
+<h2 id="4-vypocty-a-vzorce">4. Výpočty a vzorce</h2><p>Všechny konstanty jsou v <code>config/*.json</code>. Vzorce níže jsou výchozí hodnoty pro ladění.</p>
+<h3 id="41-skore">4.1 Skóre</h3><pre><code>body_za_kámen = 20
+body_speciál  = { proud: 120, vír: 200, gejzír: 300, lastura: 500 }
+násobič_kaskády k = 1, 2, 3 … (k-tá vlna v jednom tahu)
+skóre_tahu = Σ_k ( k × (počet_kamenů_k × 20 + Σ body_speciálů_k) )
+bonus_konec = zbylé_tahy × (vytvoř náhodný Proud a odpal) — „finále“ po výhře
+</code></pre>
+<h3 id="42-hvezdy">4.2 Hvězdy</h3><pre><code>★   = splněné cíle
+★★  = skóre ≥ prah2 (z dat úrovně; výchozí = 1,4 × median_skóre_bota)
+★★★ = skóre ≥ prah3 (výchozí = 1,9 × median_skóre_bota)
+</code></pre>
+<p>Prahy počítá <strong>simulační bot</strong> (kap. 8), designér je nezadává ručně.</p>
+<h3 id="43-odmeny">4.3 Odměny</h3><pre><code>mince = 30 + 10 × hvězdy + 6 × zbylé_tahy        (běžná úroveň)
+      × 1,5 (hard) × 2 (super hard)
+perly = 1 za každé 3 nové hvězdy; +3 za hard / +5 za super hard na první pokus
+</code></pre>
+<h3 id="44-zivoty">4.4 Životy</h3><pre><code>max_životy = 5
+obnova     = 1 život / 30 min
+aktuální = min(max, uložené + floor((teď − čas_uložení) / 30 min))
+</code></pre>
+<ul>
+<li>Počítá se z času, nikde neběží časovač. Funguje to i offline a po restartu.</li>
+<li>Ochrana proti posunu hodin: čas uložení se porovná s monotónním časem relace a s časem serveru (když je dostupný). Když hodiny skočí dozadu, obnova se zastaví, ale ne obrátí.</li>
+<li>Ztráta života se zapíše <strong>při startu úrovně</strong>, ne při prohře (jinak by šel život zachránit zabitím aplikace). Výhra ho vrátí.</li>
+</ul>
+<h3 id="45-krivka-obtiznosti-pila">4.5 Křivka obtížnosti (pila)</h3><pre><code>cílová_obtížnost(n) = základ(n) + vlna(n)
+základ(n) = 0,15 + 0,55 × (1 − e^(−n/400))         // pomalý růst k 0,7
+vlna(n)   = { +0,25 pro n mod 10 = 9  (hard)
+             { +0,35 pro n mod 30 = 29 (super hard)
+             { −0,10 pro n mod 10 = 0  (oddychová / minihra)
+obtížnost ≈ 1 − šance_bota_na_výhru (bez boosterů)
+</code></pre>
+<p>Doporučené cíle podle průměrného počtu pokusů: běžná 1–2, hard 3–5, super hard 5–8.</p>
+<h3 id="46-ochrana-proti-frustraci-dynamicka-obtiznost-transparentni">4.6 Ochrana proti frustraci (dynamická obtížnost, transparentní)</h3><ul>
+<li>Po <strong>3 prohrách v řadě</strong> na stejné úrovni dostane hráč nabídku „Vír na startu zdarma“.</li>
+<li>Po <strong>5 prohrách</strong> generátor zvýší šanci na kaskády: doplňované kameny se vybírají s mírnou preferencí barev, které vytvoří shodu. Prahy hvězd zůstanou stejné.</li>
+<li>Nikdy se <strong>nemění cíle ani počet tahů</strong> dané úrovně. Úroveň je pro všechny stejná, jen nová deska je vlídnější.</li>
+</ul>
+<h3 id="47-nahoda-a-determinismus">4.7 Náhoda a determinismus</h3><ul>
+<li>Generátor <strong>xorshift128+ se semínkem</strong> <code>seed = hash(levelId, pokus, userSalt)</code>.</li>
+<li>Stejné semínko a stejné tahy dají vždy stejný výsledek. To umožní přehrávání záznamu, testy, kontrolu podvodů a simulace.</li>
+</ul>
+<hr>
+<h2 id="5-grafika-a-ux-na-sirku">5. Grafika a UX na šířku</h2><h3 id="51-platno-a-skalovani">5.1 Plátno a škálování</h3><ul>
+<li><strong>Referenční rozlišení 1920 × 1080 (16 : 9)</strong>, pevně na šířku (<code>orientation: landscape</code> v manifestu i v Capacitoru).</li>
+<li>Škálování podle kratší strany (<code>FIT</code>) a bezpečné zóny <code>env(safe-area-inset-*)</code> kvůli výřezům telefonů. Při 4:3 (tablety) i 20:9 (dlouhé telefony) se rozšíří jen pozadí, ovládání zůstane v bezpečné zóně.</li>
+<li>Assety ve dvou hustotách (@1x pro 1080p, @2x pro 1440p+ a tablety), načítané podle <code>devicePixelRatio</code>.</li>
+</ul>
+<h3 id="52-rozvrzeni-herni-obrazovky">5.2 Rozvržení herní obrazovky</h3><pre><code>┌──────────────────────────────────────────────────────────────────────────────┐
+│ [≡]  Úroveň 42        ❤ 5   🪙 1 240   ⚪ 35                         [⏸]      │  horní lišta 72 px
+├────────────────┬───────────────────────────────────────┬─────────────────────┤
+│  CÍLE          │                                       │  BOOSTERY           │
+│  ◉ 12 mušlí    │            HRACÍ DESKA                │  [kladívko ×2]      │
+│  ▦ 18 písku    │            9 × 9, ~860 px             │  [harpuna ×1]       │
+│                │         (střed, plná výška)           │  [vlna ×0  +]       │
+│  TAHY  17      │                                       │                     │
+│  ★ ★ ☆ skóre   │                                       │  maskot / postavička│
+│  ▓▓▓▓░░        │                                       │  reaguje na kombo   │
+└────────────────┴───────────────────────────────────────┴─────────────────────┘
+   levý panel ~420 px          deska ~1000 px                pravý panel ~420 px
+</code></pre>
+<ul>
+<li>Deska je <strong>vždy čtvercová a uprostřed</strong>, panely se zúží až na 280 px. Pod 1280 px šířky (malé telefony) se boostery přesunou pod cíle vlevo.</li>
+<li>Palec: interaktivní prvky v dosahu palců jsou u levého a pravého okraje, deska uprostřed se ovládá tažením.</li>
+<li><strong>Mapa úrovní na šířku:</strong> cesta po mořském dně běží vodorovně a posouvá se doleva a doprava. Akvária jsou „stanice“ na cestě.</li>
+<li><strong>Akvárium na šířku:</strong> celá obrazovka, nahoře lišta, dole vysouvací obchod (karusel s předměty).</li>
+</ul>
+<h3 id="53-vytvarny-smer">5.3 Výtvarný směr</h3><ul>
+<li><strong>Styl:</strong> ilustrovaná 2D grafika s měkkým stínováním (vektorová předloha → export do atlasu PNG/WebP), ne 3D. Každý objekt má jedno světlo shora, vlastní stín, světlou hranu a 3–4 tóny.</li>
+<li><strong>Paleta:</strong> hluboké moře <code>#052a44</code>, tyrkys <code>#2fd3e0</code>, korálová <code>#ff6b5a</code>, písek <code>#f3d39a</code>, zlatá <code>#ffc93c</code>. Každé akvárium má vlastní akcent (vrak: rez, ledová laguna: azur, sopka: oranžová).</li>
+<li><strong>Kameny:</strong> liší se tvarem i barvou (přístupnost pro barvoslepé) a mají přepínač „symboly na kamenech“.</li>
+<li><strong>Animace:</strong> skeletální (Spine nebo DragonBones) pro ryby a maskota. Tweeny pro kameny: prohození 120 ms, pád s odrazem 180–260 ms, zmizení 160 ms s částicemi.</li>
+<li><strong>Efekty:</strong> částice (bubliny, jiskry, pěna), shader vlny pro proudy, kamera se lehce otřese při gejzíru. Vše má volbu „méně pohybu“.</li>
+<li><strong>Zvuk:</strong> 3 hudební smyčky (mapa, úroveň, akvárium), vrstvené zvukové efekty, stupnice tónů pro kaskády (každá vlna o tón výš).</li>
+<li><strong>Typografie:</strong> Baloo 2 (nadpisy, čísla), Nunito (text). Plná podpora češtiny.</li>
+</ul>
+<h3 id="54-pristupnost-a-pohodli">5.4 Přístupnost a pohodlí</h3><p>Velikost dotykových ploch alespoň 44 dp, kontrast textu 4,5 : 1, režim pro barvoslepé, ztlumení blikání, hra bez zvuku plně srozumitelná, pauza kdykoli, nápověda tahu po 5 s nečinnosti (vypínatelná).</p>
+<hr>
+<h2 id="6-technicka-architektura">6. Technická architektura</h2><h3 id="61-volba-technologie">6.1 Volba technologie</h3><div class="scroll"><table><thead><tr>
+<th>Varianta</th>
+<th>Výhody</th>
+<th>Nevýhody</th>
+<th>Verdikt</th>
+</tr>
+</thead><tbody><tr>
+<td><strong>TypeScript + Phaser 3 + Capacitor</strong></td>
+<td>scény, vstup, tweeny, zvuk a načítání v jednom; běží v prohlížeči i jako Android/iOS aplikace; JS ekosystém</td>
+<td>výkon WebView na slabých telefonech; nativní funkce přes pluginy</td>
+<td><strong>doporučeno</strong></td>
+</tr>
+<tr>
+<td>TypeScript + PixiJS + vlastní framework</td>
+<td>maximální kontrola, nejlehčí vykreslování</td>
+<td>scény, UI, zvuk a vstup se musí postavit ručně</td>
+<td>až když Phaser nebude stačit</td>
+</tr>
+<tr>
+<td>Godot 4 (GDScript/C#)</td>
+<td>nativní výkon, editor scén, export na mobily</td>
+<td>nový jazyk a nástroje; webový export je těžší</td>
+<td>alternativa pro čistě nativní aplikaci</td>
+</tr>
+<tr>
+<td>Unity</td>
+<td>průmyslový standard žánru</td>
+<td>těžké, licence, C#, velké buildy</td>
+<td>pro jednoho vývojáře zbytečně těžké</td>
+</tr>
+</tbody></table></div><p><strong>Backend</strong> (od fáze 3):</p>
+<div class="scroll"><table><thead><tr>
+<th>Varianta</th>
+<th>Kdy</th>
+</tr>
+</thead><tbody><tr>
+<td><strong>Firebase</strong> (anonymní přihlášení + Firestore + Remote Config + Cloud Functions + Analytics)</td>
+<td>doporučeno: synchronizace postupu, konfigurace na dálku, ověřování nákupů</td>
+</tr>
+<tr>
+<td>Google Apps Script + Sheets</td>
+<td>jen pro <strong>nástroje</strong>: editor úrovní a vyvažování v Sheets s exportem do JSON a reporty. Jako herní backend ne: kvóty a latence.</td>
+</tr>
+<tr>
+<td>vlastní server (Node + PostgreSQL)</td>
+<td>až při velké škále a týmech/žebříčcích</td>
+</tr>
+</tbody></table></div><h3 id="62-vrstvy">6.2 Vrstvy</h3><pre><code>┌───────────────────────────────────────────────────────────────────────┐
+│  PREZENTACE (Phaser)  scény · vykreslení desky · UI · animace · zvuk  │
+│        ▲ poslouchá události                      │ posílá příkazy     │
+├────────┼─────────────────────────────────────────▼────────────────────┤
+│  APLIKACE   GameFlow (stavový automat) · Router obrazovek · EventBus  │
+│             Služby: Lives, Economy, Inventory, Progress, Aquarium,    │
+│                     Events, Ads, IAP, Analytics, Audio, Settings      │
+├───────────────────────────────────────────────────────────────────────┤
+│  JÁDRO (čistý TypeScript, žádné Phaser/DOM/čas/Math.random)           │
+│    Board · MatchFinder · SpecialFactory · Resolver · Gravity · Refill │
+│    Obstacles · Goals · Scoring · MoveValidator · Hint · Shuffle · RNG │
+├───────────────────────────────────────────────────────────────────────┤
+│  DATA  levels/*.json · config/*.json · lokalizace · atlasy · zvuky    │
+│  PERZISTENCE  SaveStore (IndexedDB/Preferences) ⇄ CloudSync (Firebase)│
+└───────────────────────────────────────────────────────────────────────┘
+</code></pre>
+<p><strong>Zlaté pravidlo:</strong> jádro neví nic o vykreslování. Pro každý tah vrátí <strong>seznam kroků</strong> (<code>SwapStep</code>, <code>MatchStep</code>, <code>SpawnSpecialStep</code>, <code>DamageObstacleStep</code>, <code>FallStep</code>, <code>RefillStep</code>, <code>ComboStep</code>, …) a prezentace je jen přehraje jako animace. Díky tomu jde jádro testovat v Node bez grafiky a simulační bot může odehrát statisíce her.</p>
+<h3 id="63-prubeh-tahu-v-jadru">6.3 Průběh tahu v jádru</h3><pre><code>input(swap a,b)
+  → MoveValidator: sousedé? oba hratelné? vznikne shoda nebo jde o 2 speciály?
+       ne → [InvalidSwapStep]  (prezentace prohodí a vrátí)
+  → loop (vlna k = 1..):
+       MatchFinder   → skupiny (řady, L/T, 6+)
+       SpecialFactory→ kde a jaký speciál vznikne (preferuj políčko tahu)
+       Resolver      → fronta zásahů: shody + aktivované speciály (řetězí se)
+       Obstacles     → poškození vrstev, sousední zásahy (bedny, bahno)
+       Goals         → odečti cíle, kotvy na dně
+       Scoring       → body × k
+       Gravity       → pády (i diagonální skluzy, portály)
+       Refill        → nové kameny z RNG (± ochrana proti frustraci)
+       když žádná shoda → konec smyčky
+  → EndOfMove: bahno se šíří, tahy −1, kontrola výhry/prohry
+  → když žádný platný tah → Shuffle (zachová speciály a překážky)
+</code></pre>
+<h3 id="64-stavovy-automat-aplikace">6.4 Stavový automat aplikace</h3><pre><code>Boot → Preload → (první spuštění? Tutorial) → Map
+Map → LevelIntro(boostery) → Playing ⇄ Paused
+Playing → Won → Finale(bonus za tahy) → Rewards → Map | Aquarium
+Playing → OutOfMoves → Offer(tahy navíc) → Playing | Lost → Map
+Map ⇄ Aquarium ⇄ Shop ;  Map → MiniGame → Rewards → Map
+</code></pre>
+<h3 id="65-struktura-repozitare">6.5 Struktura repozitáře</h3><pre><code>korálová-laguna/
+├─ apps/
+│  └─ game/                    # Phaser + Vite aplikace
+│     ├─ src/
+│     │  ├─ core/              # čisté jádro (bez závislostí)
+│     │  │  ├─ board/          # Board, Cell, Tile, mask
+│     │  │  ├─ rules/          # MatchFinder, SpecialFactory, Resolver, Gravity, Refill
+│     │  │  ├─ obstacles/      # každá překážka = 1 soubor implementující rozhraní
+│     │  │  ├─ goals/          # Collect, Clear, Drop, Score
+│     │  │  ├─ rng.ts          # xorshift128+, seed
+│     │  │  └─ steps.ts        # typy kroků pro prezentaci
+│     │  ├─ app/               # GameFlow, EventBus, služby (Lives, Economy…)
+│     │  ├─ scenes/            # Boot, Preload, Map, Level, Aquarium, Shop, MiniGame
+│     │  ├─ view/              # BoardView, TileView, efekty, UI komponenty
+│     │  ├─ minigames/         # sdílené jádro mřížky s vodou + jednotlivé hry
+│     │  ├─ platform/          # Capacitor: haptika, IAP, reklamy, notifikace
+│     │  └─ i18n/              # cs.json, en.json
+│     ├─ public/assets/        # atlasy, zvuky, fonty
+│     └─ capacitor.config.ts
+├─ data/
+│  ├─ levels/0001.json …       # úrovně (generované z editoru)
+│  └─ config/economy.json, lives.json, specials.json, aquariums.json
+├─ tools/
+│  ├─ level-editor/            # webový editor úrovní
+│  ├─ sim/                     # simulační bot (Node), výpočet obtížnosti a prahů hvězd
+│  └─ sheets-sync/             # Apps Script: Sheets ⇄ JSON (vyvažování ekonomiky)
+├─ tests/                      # Vitest: jádro, ekonomika, životy, ukládání
+└─ docs/                       # tento dokument, ADR (záznamy rozhodnutí)
+</code></pre>
+<h3 id="66-vykonnostni-rozpocet">6.6 Výkonnostní rozpočet</h3><div class="scroll"><table><thead><tr>
+<th>Metrika</th>
+<th>Cíl</th>
+</tr>
+</thead><tbody><tr>
+<td>snímková frekvence</td>
+<td>60 fps (minimum 50 na 3 roky starém Androidu se střední výbavou)</td>
+</tr>
+<tr>
+<td>start do mapy</td>
+<td>&lt; 3 s, první instalace &lt; 6 s</td>
+</tr>
+<tr>
+<td>velikost instalace</td>
+<td>&lt; 120 MB (úrovně a akvária dalších kapitol stahovat průběžně)</td>
+</tr>
+<tr>
+<td>draw calls na desce</td>
+<td>&lt; 40 (1 atlas pro kameny a překážky)</td>
+</tr>
+<tr>
+<td>paměť</td>
+<td>&lt; 350 MB</td>
+</tr>
+<tr>
+<td>výpočet tahu v jádru</td>
+<td>&lt; 2 ms</td>
+</tr>
+</tbody></table></div><p>Techniky: textové atlasy, pooling objektů (žádné vytváření a mazání spritů během kaskády), částice v jednom emitoru, vypnuté vykreslování neviditelných scén, komprese WebP.</p>
+<h3 id="67-ukladani-a-synchronizace">6.7 Ukládání a synchronizace</h3><ul>
+<li><strong>Lokálně:</strong> <code>SaveStore</code> přes Capacitor Preferences / IndexedDB. Ukládá se po každé změně stavu s debounce 500 ms a vždy při <code>pause</code>/<code>visibilitychange</code>.</li>
+<li><strong>Verze uložení</strong> <code>schemaVersion</code> + migrace <code>migrate_v1_to_v2()…</code>. Starší uložení se nikdy nezahodí.</li>
+<li><strong>Cloud (fáze 3):</strong> Firestore dokument <code>users/{uid}/save</code>. Konflikty se řeší po polích: postup = max, měny = podle posledního serverem potvrzeného zápisu + deník transakcí.</li>
+<li><strong>Integrita:</strong> měny se mění jen přes <code>Economy.apply(transakce)</code> s deníkem (<code>id</code>, <code>typ</code>, <code>částka</code>, <code>důvod</code>, <code>čas</code>). Nákupy ověřuje Cloud Function u Google Play / App Store.</li>
+</ul>
+<h3 id="68-analytika-minimalni-sada-udalosti">6.8 Analytika (minimální sada událostí)</h3><p><code>level_start</code>, <code>level_win</code>, <code>level_lose</code> (zbylé cíle, použité boostery, pokus č.), <code>offer_shown</code> / <code>offer_accepted</code>, <code>currency_earn</code> / <code>currency_spend</code> (zdroj, cíl), <code>aquarium_purchase</code>, <code>minigame_result</code>, <code>session_start</code> / <code>session_end</code>. Z nich se počítá skutečná obtížnost úrovní (pokusy na výhru) a zpětně ladí data úrovní.</p>
+<h3 id="69-bezpecnost-a-soukromi">6.9 Bezpečnost a soukromí</h3><p>Žádné osobní údaje bez souhlasu (GDPR, dětští hráči → režim bez cílené reklamy). Klíče API nikdy v klientovi, ceny a odměny se ověřují na serveru. Ochrana proti posunu času u životů (kap. 4.4).</p>
+<hr>
+<h2 id="7-datove-modely">7. Datové modely</h2><h3 id="71-uroven-datalevels0042json">7.1 Úroveň (<code>data/levels/0042.json</code>)</h3><pre><code class="language-json">{
+  &quot;id&quot;: 42,
+  &quot;schemaVersion&quot;: 1,
+  &quot;difficulty&quot;: &quot;hard&quot;,
+  &quot;moves&quot;: 22,
+  &quot;colors&quot;: 5,
+  &quot;size&quot;: [9, 9],
+  &quot;mask&quot;: [&quot;111111111&quot;, &quot;111111111&quot;, &quot;110111011&quot;, &quot;111111111&quot;, &quot;111111111&quot;, &quot;111111111&quot;, &quot;111111111&quot;, &quot;111111111&quot;, &quot;111111111&quot;],
+  &quot;layers&quot;: {
+    &quot;sand&quot;:  { &quot;cells&quot;: [[6,2,2],[6,3,2],[7,2,1]] },
+    &quot;crate&quot;: { &quot;cells&quot;: [[2,4,3]] },
+    &quot;ice&quot;:   { &quot;cells&quot;: [[4,4,1]] }
+  },
+  &quot;preset&quot;: [[0,0,&quot;shell&quot;],[0,1,&quot;shell&quot;]],
+  &quot;spawn&quot;: { &quot;weights&quot;: { &quot;shell&quot;: 1, &quot;star&quot;: 1, &quot;pearl&quot;: 1, &quot;glass&quot;: 1, &quot;urchin&quot;: 1 }, &quot;anchors&quot;: 3 },
+  &quot;goals&quot;: [ { &quot;type&quot;: &quot;clear&quot;, &quot;target&quot;: &quot;sand&quot;, &quot;count&quot;: 9 }, { &quot;type&quot;: &quot;drop&quot;, &quot;target&quot;: &quot;anchor&quot;, &quot;count&quot;: 3 } ],
+  &quot;stars&quot;: [null, 9800, 14200],
+  &quot;tutorial&quot;: null,
+  &quot;meta&quot;: { &quot;botWinRate&quot;: 0.31, &quot;botMedianScore&quot;: 7400, &quot;version&quot;: &quot;1.2.0&quot; }
+}
+</code></pre>
+<h3 id="72-ulozeni-hrace">7.2 Uložení hráče</h3><pre><code class="language-json">{
+  &quot;schemaVersion&quot;: 1,
+  &quot;level&quot;: 43,
+  &quot;stars&quot;: { &quot;1&quot;: 3, &quot;2&quot;: 2 },
+  &quot;currencies&quot;: { &quot;coins&quot;: 1240, &quot;pearls&quot;: 35 },
+  &quot;lives&quot;: { &quot;count&quot;: 4, &quot;savedAt&quot;: 1796676392000, &quot;unlimitedUntil&quot;: 0 },
+  &quot;boosters&quot;: { &quot;hammer&quot;: 2, &quot;harpoon&quot;: 1, &quot;wave&quot;: 0, &quot;vortexStart&quot;: 1 },
+  &quot;aquariums&quot;: { &quot;reef&quot;: { &quot;owned&quot;: [&quot;f1&quot;,&quot;d1&quot;], &quot;fedAt&quot;: 1796600000000, &quot;cleanAt&quot;: 1796500000000 } },
+  &quot;streak&quot;: { &quot;wins&quot;: 2 },
+  &quot;fails&quot;: { &quot;42&quot;: 3 },
+  &quot;settings&quot;: { &quot;music&quot;: 0.7, &quot;sfx&quot;: 1, &quot;reducedMotion&quot;: false, &quot;colorblind&quot;: false, &quot;lang&quot;: &quot;cs&quot; },
+  &quot;ledger&quot;: [ { &quot;id&quot;: &quot;t_918&quot;, &quot;type&quot;: &quot;earn&quot;, &quot;cur&quot;: &quot;coins&quot;, &quot;amt&quot;: 64, &quot;why&quot;: &quot;level_win:42&quot;, &quot;at&quot;: 1796676392000 } ]
+}
+</code></pre>
+<h3 id="73-ekonomika-dataconfigeconomyjson">7.3 Ekonomika (<code>data/config/economy.json</code>)</h3><pre><code class="language-json">{
+  &quot;lives&quot;: { &quot;max&quot;: 5, &quot;regenMinutes&quot;: 30, &quot;refillPearls&quot;: 12 },
+  &quot;rewards&quot;: { &quot;coinsBase&quot;: 30, &quot;coinsPerStar&quot;: 10, &quot;coinsPerMoveLeft&quot;: 6, &quot;hardMultiplier&quot;: 1.5, &quot;superHardMultiplier&quot;: 2 },
+  &quot;extraMoves&quot;: [ { &quot;moves&quot;: 5, &quot;pearls&quot;: 9 }, { &quot;moves&quot;: 5, &quot;pearls&quot;: 15 }, { &quot;moves&quot;: 5, &quot;pearls&quot;: 24 } ],
+  &quot;extraMovesCoinsOncePerDay&quot;: { &quot;moves&quot;: 3, &quot;coins&quot;: 400 },
+  &quot;boosters&quot;: { &quot;hammer&quot;: 6, &quot;harpoon&quot;: 9, &quot;wave&quot;: 4, &quot;vortexStart&quot;: 8, &quot;streamStart&quot;: 6, &quot;plus3&quot;: 10 }
+}
+</code></pre>
+<hr>
+<h2 id="8-testovani-a-vyvazovani">8. Testování a vyvažování</h2><ol>
+<li><strong>Unit testy jádra</strong> (Vitest): každá pravidlová funkce na pevných deskách, včetně matice kombinací speciálů a každé překážky. Cíl pokrytí jádra je 90 % a víc.</li>
+<li><strong>Snapshot testy kroků:</strong> pro semínko a sekvenci tahů se porovná seznam <code>Step[]</code> s uloženým očekáváním.</li>
+<li><strong>Simulační bot</strong> (<code>tools/sim</code>): heuristika „vyber tah s nejvyšším očekávaným přínosem k cílům“ plus náhodný hráč. Na každou úroveň 2 000 her → <code>botWinRate</code>, rozdělení zbylých tahů, medián skóre → prahy hvězd a štítek obtížnosti. Spouští se v CI při každé změně úrovně a do PR píše tabulku.</li>
+<li><strong>Vyvažování ekonomiky v Google Sheets:</strong> tabulka simuluje 30 dní hráče (mince za den vs. ceny akvárií). Apps Script exportuje <code>economy.json</code> a verze jde do repozitáře přes PR.</li>
+<li><strong>Testy na zařízeních:</strong> 1 slabý a 1 střední Android, 1 iPhone, 1 tablet. Měří se fps, start a paměť.</li>
+<li><strong>Kontrola vizuální regrese:</strong> Playwright screenshoty klíčových obrazovek v 16:9, 20:9 a 4:3.</li>
+</ol>
+<hr>
+<h2 id="9-plan-vyvoje">9. Plán vývoje</h2><div class="scroll"><table><thead><tr>
+<th>Fáze</th>
+<th>Obsah</th>
+<th>Hotovo když</th>
+</tr>
+</thead><tbody><tr>
+<td><strong>0. Základ</strong> (1–2 týdny)</td>
+<td>repozitář, Vite + Phaser + TS, Capacitor na šířku, jádro desky s testy, RNG</td>
+<td>deska 9×9 jde hrát v prohlížeči i na Androidu</td>
+</tr>
+<tr>
+<td><strong>1. MVP</strong> (4–6 týdnů)</td>
+<td>speciály + kombinace, 4 překážky, 3 typy cílů, 60 úrovní, mapa, životy, mince, 1 akvárium (15 předmětů), 1 minihra, zvuk, ukládání</td>
+<td>10 testerů dohraje 30 úrovní bez pádu a vrací se</td>
+</tr>
+<tr>
+<td><strong>2. Obsah</strong> (6 týdnů)</td>
+<td>editor úrovní, simulační bot v CI, 200 úrovní, 3 akvária, péče o ryby, boostery, perly</td>
+<td>obtížnost úrovní odpovídá cílům z kap. 4.5 ± 15 %</td>
+</tr>
+<tr>
+<td><strong>3. Online</strong> (4 týdny)</td>
+<td>Firebase: cloud save, Remote Config, analytika, ověřování nákupů, denní úkoly</td>
+<td>postup se přenese mezi zařízeními</td>
+</tr>
+<tr>
+<td><strong>4. Živý provoz</strong></td>
+<td>sezóny, eventy, týmy a dárky životů, nové kapitoly každé 2 týdny</td>
+<td>stabilní D1/D7 retence a obsahový plán na 3 měsíce</td>
+</tr>
+</tbody></table></div><hr>
+<h2 id="10-pokyny-pro-vyvoj-pravidla-architektury">10. Pokyny pro vývoj (pravidla architektury)</h2><ol>
+<li><strong>Jádro je čisté.</strong> <code>src/core</code> neimportuje Phaser, DOM, <code>Date.now()</code> ani <code>Math.random()</code>. Čas a RNG se předávají zvenku.</li>
+<li><strong>Úroveň je data.</strong> Nová mechanika = nová překážka nebo cíl implementující rozhraní + JSON. Žádné <code>if (levelId === 42)</code>.</li>
+<li><strong>Prezentace jen přehrává kroky.</strong> Animace nikdy nemění stav hry, jen zobrazují <code>Step[]</code>.</li>
+<li><strong>Měny jen přes <code>Economy.apply()</code></strong> s deníkem transakcí. Žádné přímé <code>coins += x</code>.</li>
+<li><strong>Konfigurace mimo kód.</strong> Ceny, odměny, časy a obtížnost jsou v <code>config/*.json</code> a později v Remote Config.</li>
+<li><strong>Každé uložení má verzi a migraci.</strong> Uložení hráče se nesmí ztratit.</li>
+<li><strong>Každá úroveň projde botem</strong> před sloučením do hlavní větve.</li>
+<li><strong>Na šířku bez výjimky:</strong> layout se testuje v 16:9, 20:9 a 4:3 a bezpečné zóny jsou povinné.</li>
+<li><strong>Přístupnost je součást hotové práce:</strong> tvar + barva, méně pohybu, titulky efektů.</li>
+<li><strong>Žádný obsah převzatý z jiných her:</strong> názvy, grafika, zvuky i úrovně jsou vlastní.</li>
+</ol>
+<p><strong>Doporučení pro subagenty v repozitáři hry</strong> (místo současných <code>gas-*</code>, které jsou pro Apps Script):
+<code>core-rules-reviewer</code> (jádro a determinismus), <code>level-balancer</code> (spouští bota, navrhuje tahy a prahy), <code>ui-landscape-reviewer</code> (layout 16:9/20:9/4:3, safe area, přístupnost), <code>economy-auditor</code> (zdroje a výdaje měn proti <code>economy.json</code>).</p>
+<hr>
+<h2 id="zdroje">Zdroje</h2><ul>
+<li>Playrix: <a href="https://playrix.helpshift.com/hc/en/4-fishdom/faq/15954-coins-and-diamonds/" target="_blank" rel="noopener">Coins and Diamonds — Fishdom Help Center</a></li>
+<li>Playrix: <a href="https://playrix.helpshift.com/hc/en/4-fishdom/faq/16252-interacting-with-fish-and-aquariums/?l=en" target="_blank" rel="noopener">Interacting with fish and aquariums — Fishdom Help Center</a></li>
+<li>Playrix: <a href="https://playrix.helpshift.com/hc/en/4-fishdom/faq/4134-season-challenges-1757580206/" target="_blank" rel="noopener">Season Challenges — Fishdom Help Center</a></li>
+<li>Playrix: <a href="https://playrix.helpshift.com/hc/en/26-fishdom-solitaire/faq/11220-how-do-i-get-more-diamonds/?s=lives" target="_blank" rel="noopener">How do I get more diamonds? — Fishdom Solitaire Help Center</a></li>
+<li>Playrix: <a href="https://playrix.helpshift.com/hc/en/4-fishdom/section/40-gameplay-guide/" target="_blank" rel="noopener">Gameplay Guide — Fishdom Help Center</a></li>
+<li><a href="https://www.levelwinner.com/fishdom-guide-2021-update-tips-tricks-strategies/" target="_blank" rel="noopener">Fishdom Guide (2021 Update) — Level Winner</a></li>
+<li><a href="https://www.pocketgamer.com/fishdom/minigames-solutions/" target="_blank" rel="noopener">Fishdom Minigame solutions — Pocket Gamer</a></li>
+<li><a href="https://tipsandtricksfor.com/fishdom-tips-and-tricks-guide/" target="_blank" rel="noopener">Fishdom Tips &amp; Tricks Guide — Tipsandtricksfor.com</a></li>
+<li><a href="https://www.talkandroid.com/22012-fishdom-ultimate-game-guide-updated-for-2023/" target="_blank" rel="noopener">Fishdom — Ultimate Game Guide — Talk Android</a></li>
+<li><a href="https://tap-guides.com/2025/10/20/fishdom-tips-tricks-beat-levels/" target="_blank" rel="noopener">Mastering Fishdom — Tap Guides</a></li>
+<li><a href="https://play.google.com/store/apps/editorial?id=mc_games_editorialevergreen_postinstall_fishdom_powerups_now_fcp" target="_blank" rel="noopener">All the power-ups in Fishdom — Google Play</a></li>
+<li><a href="https://play.google.com/store/apps/editorial?id=mc_games_editorial_evergreen_postinstall_decorating_your_aquarium_fishdom_now_fcp&hl=en_US" target="_blank" rel="noopener">Tips for decorating your aquarium in Fishdom — Google Play</a></li>
+<li><a href="https://www.trustpilot.com/review/www.fishdom.com?page=3" target="_blank" rel="noopener">Fishdom Reviews — Trustpilot</a></li>
+<li><a href="https://gameworldobserver.com/2019/09/27/playrix-levels-elements-match-3" target="_blank" rel="noopener">Playrix: Creating levels and elements for match-3 games — Game World Observer</a></li>
+<li><a href="https://gamedeveloper.com/design/smart-casual-the-state-of-tile-puzzle-games-level-design-part-1" target="_blank" rel="noopener">Smart Casual: the state of tile puzzle games level design — Game Developer</a></li>
+<li><a href="https://www.abratabia.com/game-design/difficulty-curves.php" target="_blank" rel="noopener">Difficulty curves — Abratabia</a></li>
+<li><a href="https://downloads.hci.informatik.uni-wuerzburg.de/2024-CoG-RoyalCrush.pdf" target="_blank" rel="noopener">RoyalCrush (CoG 2024) — Uni Würzburg</a></li>
+</ul>
+</main>
+</body>
+</html>
