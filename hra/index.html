@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Korálová laguna</title>
+<meta name="claude:search" content="Korálová laguna je logická hra typu spoj tři: hráč prohazuje sousední mušle, hvězdice, perly a další mořské kameny, skládá řady a plní cíle úrovní. Za vydělané mince kupuje ryby a dekorace do vlastního akvária, které se zobrazuje vedle hrací desky. Tmavě modrý podmořský svět s plavajícími rybami a bublinami, žánr match-3 s budováním akvária.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Nunito:wght@400;700;800&display=swap">
+<style>
+/* VOICE  hra, hravá a barevná, ale uklizená
+   IDEA   akvárium za sklem a rybářská krabička s mořskými poklady
+   PICTURE hrací deska 8×8 a živé akvárium, které se plní koupenými rybami
+   COLOUR hluboké moře #052a44, tyrkys #2fd3e0, korálová #ff6b5a, písek #f3d39a
+   TYPE   Baloo 2 na nadpisy a čísla + Nunito na text
+   LAYOUT notebook: akvárium vlevo, deska vpravo; telefon: HUD, deska, akvárium, obchod */
+:root{color-scheme:dark;--deep:#041f33;--sea:#063654;--panel:#0a4566;--line:#11618a;--aqua:#2fd3e0;--coral:#ff6b5a;--sand:#f3d39a;--gold:#ffc93c;--ink:#eaf7fb;--mute:#a9cfdc}
+*{box-sizing:border-box;min-width:0}
+html{background:var(--deep)}
+body{margin:0;background:var(--deep);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px max(4vw,16px);background:var(--sea);border-bottom:2px solid var(--line)}
+h1{font:800 clamp(26px,4vw,36px)/1.05 'Baloo 2',Nunito,sans-serif;margin:0;letter-spacing:-.01em}
+h2{font:800 24px/1.1 'Baloo 2',Nunito,sans-serif;margin:0 0 6px}
+.coins{display:flex;align-items:center;gap:8px;font:800 20px/1 'Baloo 2',sans-serif;background:var(--deep);padding:6px 14px 4px;border-radius:999px;border:2px solid var(--line);white-space:nowrap}
+.coins svg{width:22px;height:22px;margin-top:-3px}
+.wrap{display:grid;gap:20px;padding:16px max(4vw,16px) 32px;max-width:1240px;margin:0 auto}
+@media(min-width:900px){.wrap{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}.tankcol{order:-1;position:sticky;top:16px}}
+.game{position:relative;max-width:540px;width:100%;margin:0 auto}
+.hud{display:grid;grid-template-columns:auto auto auto minmax(0,1fr);gap:10px;align-items:stretch;margin-bottom:12px}
+.stat,.score{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:6px 12px}
+.k{display:block;font-size:13px;color:var(--mute);font-weight:700}
+.stat b,.score b{font:800 22px/1.1 'Baloo 2',sans-serif;white-space:nowrap}
+.goal b{display:flex;align-items:center;gap:4px}
+.goal svg{width:24px;height:24px}
+.score .row{display:flex;align-items:baseline;gap:6px;white-space:nowrap}
+.score small{color:var(--mute);font-weight:700}
+.bar{height:8px;border-radius:9px;background:var(--deep);margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--aqua),#7ef0c8);transition:width .3s}
+.board{position:relative;width:100%;aspect-ratio:1;border-radius:18px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;border:3px solid var(--line);background:repeating-conic-gradient(#0c5279 0 25%,#0a4769 0 50%) 0 0/25% 25%;outline:none}
+.board:focus-visible{box-shadow:0 0 0 3px var(--gold)}
+.tile{position:absolute;left:0;top:0;width:12.5%;height:12.5%;transition:transform .2s cubic-bezier(.3,.8,.4,1)}
+.tile svg{display:block;width:86%;height:86%;margin:7%;transition:transform .2s,opacity .2s;pointer-events:none}
+.tile.pop svg{transform:scale(.1) rotate(40deg);opacity:0}
+.tile.sel::before,.tile.kc::before{content:"";position:absolute;inset:3px;border-radius:12px;background:#ffffff22;outline:3px solid #fff}
+.tile.kc::before{outline-color:var(--gold);background:none}
+.tile.hint svg{animation:wig .5s ease-in-out 4}
+@keyframes wig{50%{transform:scale(1.15) rotate(-8deg)}}
+.mk{position:absolute;inset:8%;border-radius:12px;pointer-events:none;display:none}
+.tile[data-s="1"] .mk{display:block;background:linear-gradient(transparent 40%,#fffe 40% 60%,transparent 60%);opacity:.8}
+.tile[data-s="2"] .mk{display:block;background:linear-gradient(90deg,transparent 40%,#fffe 40% 60%,transparent 60%);opacity:.8}
+.tile[data-s="3"] .mk{display:block;border-radius:50%;box-shadow:inset 0 0 0 3px #fff,0 0 14px 4px #fff9;animation:pulse 1.2s ease-in-out infinite alternate}
+@keyframes pulse{to{box-shadow:inset 0 0 0 3px var(--gold),0 0 18px 6px #ffc93caa}}
+.combo{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);font:800 34px/1 'Baloo 2',sans-serif;color:var(--gold);paint-order:stroke;-webkit-text-stroke:6px var(--deep);pointer-events:none;opacity:0;white-space:nowrap}
+.combo.go{animation:cb .9s ease-out}
+@keyframes cb{0%{opacity:0;transform:translate(-50%,-30%) scale(.7)}25%{opacity:1;transform:translate(-50%,-50%) scale(1.1)}100%{opacity:0;transform:translate(-50%,-90%) scale(1)}}
+.toast{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:var(--deep);border:2px solid var(--line);border-radius:999px;padding:6px 14px;font-weight:700;opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap}
+.toast.on{opacity:1}
+.tools{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin-top:12px;color:var(--mute);font-size:14px}
+.btn{min-height:44px;padding:8px 18px;border-radius:12px;border:2px solid var(--line);background:var(--panel);font-weight:800}
+.btn:hover{background:var(--line)}
+.btn:focus-visible,.it button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.btn.main{background:var(--coral);border-color:#ff8f81;color:#2a0a05}
+.btn.main:hover{background:#ff836f}
+.ov{position:absolute;inset:0;display:grid;place-items:center;background:#041f33cc;border-radius:18px;padding:16px;z-index:5}
+.ov[hidden]{display:none}
+.card{background:var(--sea);border:3px solid var(--line);border-radius:20px;padding:22px;max-width:340px;text-align:center}
+.card p{margin:0 0 14px;color:var(--mute)}
+.stars{font-size:40px;line-height:1;letter-spacing:6px;margin:4px 0 10px;color:#ffffff33}
+.stars b{color:var(--gold)}
+.card .btns{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.tank{position:relative;aspect-ratio:2/1;border-radius:20px;overflow:hidden;border:4px solid #1b7aa6;box-shadow:inset 0 0 0 2px #ffffff22;background:#0a4f78}
+.tank>svg{position:absolute;inset:0;width:100%;height:100%}
+.tankhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:0 0 10px}
+.tankhead span{color:var(--mute);font-weight:700;font-size:14px;white-space:nowrap}
+.swim{transform-box:fill-box;transform-origin:center;animation:swim 20s linear infinite}
+@keyframes swim{0%{transform:translateX(-170px)}49.99%{transform:translateX(900px)}50%{transform:translateX(900px) scaleX(-1)}100%{transform:translateX(-170px) scaleX(-1)}}
+.bob{animation:bob 3.2s ease-in-out infinite alternate}
+@keyframes bob{to{transform:translateY(-12px)}}
+.sway{transform-box:fill-box;transform-origin:50% 100%;animation:sway 4s ease-in-out infinite alternate}
+@keyframes sway{from{transform:rotate(-5deg)}to{transform:rotate(5deg)}}
+.bub{animation:rise 8s linear infinite}
+@keyframes rise{0%{transform:translateY(0);opacity:0}10%{opacity:.7}100%{transform:translateY(-420px);opacity:0}}
+.shop{list-style:none;margin:14px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.it{display:grid;grid-template-rows:64px auto auto;gap:6px;background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:10px}
+.it svg{width:100%;height:64px}
+.it b{display:block;line-height:1.2}
+.it span{font-size:13px;color:var(--mute)}
+.it button{min-height:44px;border-radius:10px;border:0;background:var(--gold);color:#2b1d00;font-weight:800}
+.it button:disabled{background:var(--deep);color:var(--mute);cursor:default}
+.it.own{border-color:#2fd3e055}
+.it.own button:disabled{color:var(--aqua)}
+.foot{margin-top:14px;font-size:13px;color:var(--mute);display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.link{background:none;border:0;color:var(--mute);text-decoration:underline;min-height:44px;padding:0}
+@media(max-width:600px){.hud{grid-template-columns:repeat(3,minmax(0,1fr))}.score{grid-column:1/-1}.stars{font-size:34px}}
+@media(prefers-reduced-motion:reduce){.swim,.bob,.sway,.bub,.tile.hint svg,.tile[data-s="3"] .mk{animation:none!important}.swim{transform:translateX(var(--x))}.tile,.tile svg{transition-duration:.05s}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Korálová laguna</h1>
+  <div class="coins" title="Mince"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#e0a800"/><circle cx="12" cy="12" r="8" fill="#ffc93c"/><path d="M8 9a5 5 0 0 1 6-3" stroke="#fff3b0" stroke-width="2" fill="none" stroke-linecap="round"/></svg><span id="coins">0</span></div>
+</header>
+
+<main class="wrap">
+  <section class="game" aria-label="Hrací deska">
+    <div class="hud">
+      <div class="stat"><span class="k">Úroveň</span><b id="hLv">1</b></div>
+      <div class="stat"><span class="k">Tahy</span><b id="hMv">0</b></div>
+      <div class="stat goal"><span class="k">Sesbírej</span><b><svg viewBox="0 0 100 100" aria-hidden="true"><use id="hGi" href="#t0"/></svg><span id="hGl">0</span></b></div>
+      <div class="score"><div class="row"><span class="k">Skóre</span><b id="hSc">0</b><small>/ <span id="hTg">0</span></small></div><div class="bar"><i id="hBar"></i></div></div>
+    </div>
+    <div class="board" id="board" tabindex="0" aria-label="Deska 8 krát 8. Šipky posouvají kurzor, mezerník vybírá a prohazuje."></div>
+    <div class="combo" id="combo"></div>
+    <div class="toast" id="toast" role="status"></div>
+    <div class="tools">
+      <span>Táhni kamenem na souseda, nebo klepni na dva sousední. Čtyři v řadě dají paprsek, pět nebo roh dá výbuch.</span>
+      <button class="btn" id="restart">Znovu úroveň</button>
+    </div>
+    <div class="ov" id="ov" hidden><div class="card" role="dialog" aria-modal="true" aria-labelledby="ovT">
+      <h2 id="ovT"></h2><div class="stars" id="ovS"></div><p id="ovP"></p>
+      <div class="btns"><button class="btn main" id="ovA"></button><button class="btn" id="ovB"></button></div>
+    </div></div>
+  </section>
+
+  <section class="tankcol" aria-label="Akvárium">
+    <div class="tankhead"><h2>Tvoje akvárium</h2><span id="owned"></span></div>
+    <div class="tank"><svg id="tank" viewBox="0 0 800 400" preserveAspectRatio="xMidYMax slice" role="img" aria-label="Akvárium s rybami a dekoracemi"></svg></div>
+    <ul class="shop" id="shop"></ul>
+    <div class="foot"><span>Postup se ukládá v tomto prohlížeči.</span><button class="link" id="reset">Začít úplně od začátku</button></div>
+  </section>
+</main>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="defs">
+  <radialGradient id="gPearl" cx=".38" cy=".35" r=".7"><stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#e4dcff"/><stop offset="1" stop-color="#a996ff"/></radialGradient>
+  <linearGradient id="gWater" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1fb3d6"/><stop offset=".55" stop-color="#0b5f8c"/><stop offset="1" stop-color="#063a5c"/></linearGradient>
+  <linearGradient id="gSand" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6dca6"/><stop offset="1" stop-color="#d2a964"/></linearGradient>
+
+  <symbol id="it-f1" viewBox="0 0 120 70"><path d="M22 35 2 16q6 19 0 38Z" fill="#e06a10"/><path d="M56 15q14-14 28 0Z" fill="#e06a10"/><ellipse cx="62" cy="35" rx="42" ry="22" fill="#ff8a1f"/><path d="M22 38q40 28 82 0-14 19-42 19-28 0-40-19Z" fill="#d9600c"/><path d="M44 14q-6 21 0 42l8 1q-6-22 0-44Z" fill="#fff"/><path d="M74 13q6 22 0 44l8-2q6-20 0-40Z" fill="#fff"/><path d="M34 24q26-12 58-4" stroke="#ffc27a" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="92" cy="30" r="6" fill="#fff"/><circle cx="94" cy="30" r="3.2" fill="#111"/></symbol>
+  <symbol id="it-f2" viewBox="0 0 110 110"><path d="M26 55 4 36l6 19-6 19Z" fill="#1f4fc4"/><path d="M50 32 40 0l32 30Z" fill="#2f63e0"/><path d="M50 78 40 110l32-30Z" fill="#2f63e0"/><path d="M24 55q32-43 76 0-44 43-76 0Z" fill="#4d8dff"/><path d="M24 55q32 43 76 0-40 25-76 0Z" fill="#2f63e0"/><path d="M48 36v38M64 28v54" stroke="#123a9a" stroke-width="6"/><path d="M36 46q20-22 48-6" stroke="#a8c8ff" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="86" cy="50" r="5" fill="#fff"/><circle cx="88" cy="50" r="2.6" fill="#111"/></symbol>
+  <symbol id="it-f3" viewBox="0 0 110 80"><path d="M22 40 2 22l4 18-4 18Z" fill="#e0b000"/><path d="M40 14q20-16 44 0Z" fill="#f0c400"/><ellipse cx="58" cy="40" rx="38" ry="30" fill="#ffd93d"/><path d="M20 44q38 40 76 0-10 26-38 26T20 44Z" fill="#e8b90a"/><path d="m92 35 14 5-14 6Z" fill="#ffd93d"/><circle cx="27" cy="42" r="3" fill="#fff"/><path d="M32 26q24-16 52-4" stroke="#fff3a6" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="82" cy="32" r="5.5" fill="#fff"/><circle cx="84" cy="32" r="3" fill="#111"/></symbol>
+  <symbol id="it-f4" viewBox="0 0 80 120"><g stroke="#ff9ed1" stroke-width="3" fill="none" stroke-linecap="round" opacity=".85"><path d="M20 48q-6 14 0 28t0 28"/><path d="M34 50q6 14 0 28t0 30"/><path d="M48 50q-6 14 0 28t0 30"/><path d="M62 48q6 14 0 28t0 24"/></g><path d="M8 50Q8 6 40 6t32 44q-16-6-32 0-16-6-32 0Z" fill="#ff6fb5" opacity=".92"/><path d="M20 30q6-16 22-18" stroke="#ffd3ea" stroke-width="5" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="it-f5" viewBox="0 0 160 90"><path d="M40 60 14 82l30-12Z" fill="#7a8a4a"/><path d="m96 62 24 26-12-26Z" fill="#7a8a4a"/><path d="m84 30 36-22-12 26Z" fill="#8fa055"/><ellipse cx="134" cy="46" rx="20" ry="14" fill="#9caf62"/><circle cx="142" cy="42" r="3" fill="#111"/><path d="M22 50q8-38 58-38t44 38q-50 14-102 0Z" fill="#a8733a"/><path d="M22 50q52 14 102 0-4 10-50 16-44-4-52-16Z" fill="#7d5226"/><path d="m60 20 12 14h20l8-12M72 34l-6 18m26-18 6 18M44 30l16-10M44 30l6 20" stroke="#7d5226" stroke-width="3" fill="none"/><path d="M40 24q20-10 44-8" stroke="#d6a466" stroke-width="4" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="it-p1" viewBox="0 0 60 160"><g fill="none" stroke-linecap="round"><path d="M30 160q-16-40 0-80t-4-72" stroke="#3fae4a" stroke-width="9"/><path d="M18 160q-14-30-4-60t-4-54" stroke="#2f8f3c" stroke-width="7"/><path d="M42 160q14-34 2-66t8-54" stroke="#57c45a" stroke-width="7"/></g></symbol>
+  <symbol id="it-d1" viewBox="0 0 120 110"><ellipse cx="60" cy="106" rx="34" ry="5" fill="#0005"/><g fill="none" stroke-linecap="round" stroke="#ff6b5a"><path d="M60 106V60L40 30m20 30 20-26M40 30 30 10m10 20 10-18m30 22-8-20m8 20 16-16" stroke-width="10"/><path d="M60 80 28 64 14 44m46 32 36-14 12-16" stroke-width="9"/></g><path d="M57 100V62L38 33M57 78 28 63" stroke="#ffa395" stroke-width="3" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="it-d2" viewBox="0 0 100 80"><ellipse cx="50" cy="76" rx="46" ry="5" fill="#0005"/><path d="m14 38 8-28 62-4 2 32Z" fill="#7d4219"/><path d="m18 34 6-20 56-3" stroke="#f2c14e" stroke-width="3" fill="none"/><g fill="url(#gPearl)"><circle cx="30" cy="38" r="6"/><circle cx="42" cy="34" r="6"/><circle cx="56" cy="36" r="6"/><circle cx="70" cy="38" r="5"/></g><rect x="12" y="40" width="76" height="34" rx="4" fill="#a85e2c"/><rect x="12" y="58" width="76" height="16" fill="#80461d"/><path d="M12 42h76" stroke="#f2c14e" stroke-width="5"/><rect x="44" y="44" width="12" height="14" rx="2" fill="#f2c14e"/></symbol>
+  <symbol id="it-d3" viewBox="0 0 220 110"><ellipse cx="110" cy="104" rx="104" ry="7" fill="#0005"/><path d="M60 62 40 2l6-2 20 60Z" fill="#5a3b22"/><path d="m48 14 48 20-44 6Z" fill="#c9c2a8" opacity=".75"/><path d="m8 58 202 12q-14 38-90 36Q40 104 8 58Z" fill="#6e4a2c"/><path d="m8 58 202 12-4 10-194-14Z" fill="#8a6038"/><path d="m30 76 166 10M50 92l130 6" stroke="#4a3018" stroke-width="3"/><circle cx="150" cy="86" r="7" fill="#0b2a40"/><circle cx="110" cy="84" r="7" fill="#0b2a40"/></symbol>
+  <symbol id="it-d4" viewBox="0 0 120 120"><ellipse cx="60" cy="116" rx="56" ry="5" fill="#0005"/><rect x="10" y="62" width="100" height="54" fill="#e2bb72"/><rect x="18" y="30" width="26" height="86" fill="#f0d08f"/><rect x="76" y="30" width="26" height="86" fill="#d2a95e"/><rect x="46" y="46" width="28" height="70" fill="#e8c47e"/><g fill="#f0d08f"><rect x="18" y="22" width="7" height="9"/><rect x="28" y="22" width="7" height="9"/><rect x="37" y="22" width="7" height="9"/></g><g fill="#d2a95e"><rect x="76" y="22" width="7" height="9"/><rect x="86" y="22" width="7" height="9"/><rect x="95" y="22" width="7" height="9"/></g><path d="M50 116V98q10-14 20 0v18Z" fill="#7a5a2a"/><path d="M31 22V4l15 6-15 5" fill="#ff6b5a" stroke="#7a5a2a" stroke-width="2"/></symbol>
+  <symbol id="it-d5" viewBox="0 0 100 80"><ellipse cx="50" cy="76" rx="38" ry="5" fill="#0005"/><g stroke="#ff8fc8" stroke-width="7" stroke-linecap="round" fill="none"><path d="M50 58Q30 40 22 26M50 58Q38 32 36 14M50 58V10M50 58q12-26 14-44M50 58q20-18 28-32M50 58Q24 50 12 42M50 58q26-8 38-16"/></g><g fill="#ffd1ea"><circle cx="22" cy="26" r="4"/><circle cx="36" cy="14" r="4"/><circle cx="50" cy="10" r="4"/><circle cx="64" cy="14" r="4"/><circle cx="78" cy="26" r="4"/><circle cx="12" cy="42" r="4"/><circle cx="88" cy="42" r="4"/></g><path d="M28 76q2-22 22-22t22 22Z" fill="#9b4dca"/></symbol>
+</defs></svg>
+
+<script>
+{
+const N = 8, T = 6, KEY = 'koralova-laguna-v1';
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const NAMES = ['mušlí', 'hvězdic', 'perel', 'kapek', 'ježovek', 'lístků'];
+
+/* Kameny desky: šest tvarů, každý jiná barva i silueta */
+const star = (cx, cy, R, r) => Array.from({length: 10}, (_, i) => {
+  const a = -Math.PI / 2 + i * Math.PI / 5, d = i % 2 ? r : R;
+  return (cx + d * Math.cos(a)).toFixed(1) + ',' + (cy + d * Math.sin(a)).toFixed(1);
+}).join(' ');
+const spikes = Array.from({length: 16}, (_, i) => {
+  const a = i * Math.PI / 8;
+  return `M${50 + 26 * Math.cos(a)} ${52 + 26 * Math.sin(a)}L${50 + 44 * Math.cos(a)} ${52 + 44 * Math.sin(a)}`;
+}).join('');
+const TILES = [
+  `<ellipse cx="50" cy="91" rx="30" ry="6" fill="#0006"/><path d="M50 86 13 44Q50-2 87 44Z" fill="#ff7aa8"/><path d="M50 86 87 44q-6-10-17-18Z" fill="#d94c80"/><path d="M50 84 30 22M50 84V14m0 70 20-62M50 84 20 36m30 48 30-48" stroke="#b8336a" stroke-width="3"/><path d="M22 40q18-26 34-28" stroke="#ffd1e2" stroke-width="5" fill="none" stroke-linecap="round"/><rect x="40" y="82" width="20" height="9" rx="3" fill="#d94c80"/>`,
+  `<ellipse cx="50" cy="92" rx="30" ry="6" fill="#0006"/><polygon points="${star(50, 52, 44, 19)}" fill="#e57a00"/><polygon points="${star(50, 49, 40, 17)}" fill="#ff9f1c"/><polygon points="${star(50, 48, 18, 9)}" fill="#ffc15e"/><g fill="#fff8"><circle cx="50" cy="22" r="3"/><circle cx="76" cy="42" r="3"/><circle cx="24" cy="42" r="3"/></g>`,
+  `<ellipse cx="50" cy="91" rx="28" ry="6" fill="#0006"/><circle cx="50" cy="50" r="35" fill="url(#gPearl)"/><ellipse cx="38" cy="36" rx="10" ry="6" fill="#fff" transform="rotate(-30 38 36)"/>`,
+  `<ellipse cx="50" cy="92" rx="26" ry="6" fill="#0006"/><path d="M50 8c25 35 32 50 32 58a32 32 0 0 1-64 0c0-8 7-23 32-58Z" fill="#2ee6c5"/><path d="M50 8c25 35 32 50 32 58a32 32 0 0 1-32 32Z" fill="#14b89b"/><path d="M36 50q4-14 12-24" stroke="#c9fff4" stroke-width="6" fill="none" stroke-linecap="round"/>`,
+  `<ellipse cx="50" cy="92" rx="28" ry="6" fill="#0006"/><path d="${spikes}" stroke="#6a2fb8" stroke-width="5" stroke-linecap="round"/><circle cx="50" cy="52" r="28" fill="#9b5de5"/><path d="M50 52a28 28 0 0 1-28-6 28 28 0 0 0 56 0 28 28 0 0 1-28 6Z" fill="#7a3fd0"/><circle cx="40" cy="40" r="7" fill="#d3b8ff"/>`,
+  `<ellipse cx="50" cy="92" rx="22" ry="6" fill="#0006"/><path d="M50 90C15 60 20 25 50 8c30 17 35 52 0 82Z" fill="#74d13a"/><path d="M50 90c35-30 30-65 0-82Z" fill="#4ea524"/><path d="M50 86V16M50 60 34 46m16-2 16-14" stroke="#c9f5a6" stroke-width="3" fill="none" stroke-linecap="round"/>`
+];
+$('defs').insertAdjacentHTML('beforeend', TILES.map((t, i) => `<symbol id="t${i}" viewBox="0 0 100 100">${t}</symbol>`).join(''));
+
+/* Obchod: ryby a dekorace do akvária */
+const ITEMS = [
+  {id: 'f1', kind: 'fish', name: 'Pruhovaná rybka', price: 0, vb: [120, 70], w: 84, y: 150, dur: 18, delay: -2},
+  {id: 'p1', kind: 'deco', name: 'Chaluha', price: 0, vb: [60, 160], at: [[30, 48, 140], [530, 40, 118]], sway: 1},
+  {id: 'f2', kind: 'fish', name: 'Modrá skalára', price: 150, vb: [110, 110], w: 70, y: 105, dur: 26, delay: -11},
+  {id: 'd1', kind: 'deco', name: 'Korálový keř', price: 120, vb: [120, 110], at: [[100, 112, 102]]},
+  {id: 'd5', kind: 'deco', name: 'Sasanka', price: 180, vb: [100, 80], at: [[222, 92, 74]]},
+  {id: 'f3', kind: 'fish', name: 'Žlutý bodlok', price: 220, vb: [110, 80], w: 76, y: 205, dur: 21, delay: -6},
+  {id: 'd2', kind: 'deco', name: 'Truhla s perlami', price: 260, vb: [100, 80], at: [[586, 94, 75]]},
+  {id: 'f4', kind: 'drift', name: 'Medúza', price: 300, vb: [80, 120], w: 54, x: 640, y: 60},
+  {id: 'd3', kind: 'deco', name: 'Potopená loďka', price: 450, vb: [220, 110], at: [[300, 224, 112]]},
+  {id: 'd4', kind: 'deco', name: 'Hrad z písku', price: 520, vb: [120, 120], at: [[686, 104, 104]]},
+  {id: 'f5', kind: 'fish', name: 'Mořská želva', price: 650, vb: [160, 90], w: 132, y: 250, dur: 38, delay: -20}
+];
+
+let st, lv, g = [], els = new Map(), nid = 1, busy = false, sel = null, kc = [0, 0], hintT = 0, combo = 1;
+const board = $('board');
+
+/* Uložení postupu (jen v tomto prohlížeči) */
+function load(hot) {
+  let s = hot && hot.st;
+  if (!s) { try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { s = null; } }
+  st = Object.assign({level: 1, coins: 140, owned: ['f1', 'p1', 'f2', 'd1'], best: 1}, s || {});
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
+
+/* Logika desky */
+const rnd = () => Math.floor(Math.random() * T);
+const mk = t => ({id: nid++, t, s: 0, from: null});
+const key = (r, c) => r * N + c;
+function swap(a, b) { const t = g[a[0]][a[1]]; g[a[0]][a[1]] = g[b[0]][b[1]]; g[b[0]][b[1]] = t; }
+function findRuns() {
+  const runs = [];
+  for (let r = 0; r < N; r++) for (let c = 0; c < N;) {
+    const t = g[r][c] ? g[r][c].t : null; let e = c + 1;
+    while (t !== null && e < N && g[r][e] && g[r][e].t === t) e++;
+    if (e - c >= 3) runs.push({d: 'h', cells: Array.from({length: e - c}, (_, i) => [r, c + i])});
+    c = e;
+  }
+  for (let c = 0; c < N; c++) for (let r = 0; r < N;) {
+    const t = g[r][c] ? g[r][c].t : null; let e = r + 1;
+    while (t !== null && e < N && g[e][c] && g[e][c].t === t) e++;
+    if (e - r >= 3) runs.push({d: 'v', cells: Array.from({length: e - r}, (_, i) => [r + i, c])});
+    r = e;
+  }
+  return runs;
+}
+function findMove() {
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) for (const [dr, dc] of [[0, 1], [1, 0]]) {
+    const b = [r + dr, c + dc]; if (b[0] >= N || b[1] >= N) continue;
+    swap([r, c], b); const ok = findRuns().length > 0; swap([r, c], b);
+    if (ok) return [[r, c], b];
+  }
+  return null;
+}
+function fresh() {
+  do {
+    g = [];
+    for (let r = 0; r < N; r++) { g[r] = []; for (let c = 0; c < N; c++) {
+      let t; do t = rnd(); while ((c > 1 && g[r][c - 1].t === t && g[r][c - 2].t === t) || (r > 1 && g[r - 1][c].t === t && g[r - 2][c].t === t));
+      g[r][c] = mk(t); g[r][c].from = r - N;
+    } }
+  } while (!findMove());
+}
+function gravity() {
+  for (let c = 0; c < N; c++) {
+    let w = N - 1;
+    for (let r = N - 1; r >= 0; r--) if (g[r][c]) { if (w !== r) { g[w][c] = g[r][c]; g[r][c] = null; } w--; }
+    const empty = w + 1;
+    for (let r = w; r >= 0; r--) { const x = mk(rnd()); x.from = r - empty; g[r][c] = x; }
+  }
+}
+
+/* Vykreslení kamenů */
+function render() {
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const x = g[r][c]; if (!x) continue;
+    let el = els.get(x.id);
+    if (!el) {
+      el = document.createElement('div'); el.className = 'tile';
+      el.innerHTML = `<svg viewBox="0 0 100 100"><use href="#t${x.t}"/></svg><span class="mk"></span>`;
+      board.appendChild(el); els.set(x.id, el);
+      if (x.from !== null) { el.style.transition = 'none'; el.style.transform = `translate(${c * 100}%,${x.from * 100}%)`; el.getBoundingClientRect(); el.style.transition = ''; }
+    }
+    x.from = null;
+    el.style.transform = `translate(${c * 100}%,${r * 100}%)`;
+    el.dataset.s = x.s;
+  }
+  markKc();
+}
+function tileEl(p) { const x = g[p[0]] && g[p[0]][p[1]]; return x ? els.get(x.id) : null; }
+function setSel(p) {
+  board.querySelectorAll('.sel').forEach(e => e.classList.remove('sel'));
+  sel = p; if (p && tileEl(p)) tileEl(p).classList.add('sel');
+}
+function markKc() {
+  board.querySelectorAll('.kc').forEach(e => e.classList.remove('kc'));
+  if (document.activeElement === board && board.matches(':focus-visible') && tileEl(kc)) tileEl(kc).classList.add('kc');
+}
+
+/* Vyhodnocení shod, speciálních kamenů a kaskád */
+async function resolve(focus) {
+  combo = 1;
+  for (;;) {
+    const runs = findRuns(); if (!runs.length) break;
+    const hit = new Map(), make = new Map();
+    runs.forEach(R => R.cells.forEach(([r, c]) => hit.set(key(r, c), (hit.get(key(r, c)) || 0) + 1)));
+    hit.forEach((n, k) => { if (n > 1) make.set(k, 3); });
+    runs.forEach(R => {
+      const L = R.cells.length;
+      if (L < 4 || R.cells.some(([r, c]) => make.has(key(r, c)))) return;
+      const p = R.cells.find(([r, c]) => focus && focus.some(f => f[0] === r && f[1] === c)) || R.cells[L >> 1];
+      make.set(key(p[0], p[1]), L >= 5 ? 3 : (R.d === 'h' ? 1 : 2));
+    });
+    const clr = new Set(), q = [...hit.keys()];
+    while (q.length) {
+      const k = q.pop(); if (clr.has(k)) continue; clr.add(k);
+      const r = k / N | 0, c = k % N, x = g[r][c]; if (!x || !x.s) continue;
+      if (x.s === 1) for (let i = 0; i < N; i++) q.push(key(r, i));
+      else if (x.s === 2) for (let i = 0; i < N; i++) q.push(key(i, c));
+      else for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+        const rr = r + dr, cc = c + dc; if (rr >= 0 && rr < N && cc >= 0 && cc < N) q.push(key(rr, cc));
+      }
+    }
+    let n = 0;
+    clr.forEach(k => {
+      const r = k / N | 0, c = k % N, x = g[r][c]; if (!x) return;
+      n++; if (x.t === lv.goalType && lv.goalLeft > 0) lv.goalLeft--;
+      if (make.has(k)) { x.s = make.get(k); return; }
+      const el = els.get(x.id);
+      if (el) { el.classList.add('pop'); setTimeout(() => el.remove(), 230); els.delete(x.id); }
+      g[r][c] = null;
+    });
+    lv.score += n * 20 * combo;
+    if (combo > 1) { const cb = $('combo'); cb.textContent = `Kombo ×${combo}`; cb.classList.remove('go'); void cb.offsetWidth; cb.classList.add('go'); }
+    hud(); render();
+    await sleep(RM ? 60 : 230);
+    gravity(); render();
+    await sleep(RM ? 80 : 300);
+    combo++; focus = null;
+  }
+}
+
+/* Tah hráče */
+async function attempt(a, b) {
+  if (busy || lv.over) return;
+  busy = true; clearHint(); setSel(null);
+  swap(a, b); render(); await sleep(RM ? 40 : 190);
+  if (!findRuns().length) { swap(a, b); render(); await sleep(RM ? 40 : 190); busy = false; armHint(); return; }
+  lv.moves--; hud();
+  await resolve([a, b]);
+  if (!checkEnd() && !findMove()) { toast('Žádný možný tah, míchám desku'); await sleep(700); reshuffle(); }
+  busy = false; armHint();
+}
+function reshuffle() { els.forEach(e => e.remove()); els.clear(); fresh(); render(); }
+
+/* Úrovně, výhra a prohra */
+function makeLevel(n) {
+  return {n, moves: Math.max(15, 24 - Math.floor(n / 2)), score: 0, target: 1500 + n * 350, goalType: (n * 2 + 1) % T, goalLeft: 12 + n * 2, over: false};
+}
+function startLevel(n) {
+  lv = makeLevel(n); $('ov').hidden = true; setSel(null);
+  reshuffle(); hud(); armHint();
+}
+function checkEnd() {
+  if (lv.score >= lv.target && lv.goalLeft <= 0) { win(); return true; }
+  if (lv.moves <= 0) { lose(); return true; }
+  return false;
+}
+function win() {
+  lv.over = true; clearHint();
+  const stars = lv.score >= lv.target * 1.6 ? 3 : lv.score >= lv.target * 1.25 ? 2 : 1;
+  const earned = 30 + stars * 20 + lv.moves * 8;
+  st.coins += earned; st.level = lv.n + 1; st.best = Math.max(st.best, st.level); save();
+  coins(); shop();
+  overlay(`Úroveň ${lv.n} splněna`, stars, `Získáváš ${earned} mincí, z toho ${lv.moves * 8} za ${lv.moves} nevyužitých tahů.`,
+    'Další úroveň', () => startLevel(st.level), 'Nakoupit do akvária', () => { $('ov').hidden = true; $('shop').scrollIntoView({behavior: RM ? 'auto' : 'smooth', block: 'center'}); });
+}
+function lose() {
+  lv.over = true; clearHint();
+  const miss = [];
+  if (lv.score < lv.target) miss.push(`${lv.target - lv.score} bodů`);
+  if (lv.goalLeft > 0) miss.push(`${lv.goalLeft} ${NAMES[lv.goalType]}`);
+  overlay('Došly tahy', -1, `Chybělo ${miss.join(' a ')}. Zkus to znovu.`, 'Zkusit znovu', () => startLevel(lv.n), null, null);
+}
+function overlay(t, stars, p, a, fa, b, fb) {
+  $('ovT').textContent = t; $('ovP').textContent = p;
+  $('ovS').innerHTML = stars < 0 ? '' : [1, 2, 3].map(i => i <= stars ? '<b>★</b>' : '★').join('');
+  $('ovA').textContent = a; $('ovA').onclick = fa;
+  $('ovB').hidden = !b; if (b) { $('ovB').textContent = b; $('ovB').onclick = fb; }
+  $('ov').hidden = false; $('ovA').focus();
+}
+
+/* Horní panel, nápověda a hlášky */
+function hud() {
+  $('hLv').textContent = lv.n; $('hMv').textContent = lv.moves;
+  $('hSc').textContent = lv.score; $('hTg').textContent = lv.target;
+  $('hBar').style.width = Math.min(100, lv.score / lv.target * 100) + '%';
+  $('hGi').setAttribute('href', '#t' + lv.goalType);
+  $('hGl').textContent = lv.goalLeft > 0 ? lv.goalLeft : '✓';
+}
+function coins() { $('coins').textContent = st.coins; }
+function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('on'); setTimeout(() => e.classList.remove('on'), 1800); }
+function clearHint() { clearTimeout(hintT); board.querySelectorAll('.hint').forEach(e => e.classList.remove('hint')); }
+function armHint() {
+  clearHint();
+  hintT = setTimeout(() => { if (busy || lv.over) return; const m = findMove(); if (m) m.forEach(p => tileEl(p) && tileEl(p).classList.add('hint')); }, 7000);
+}
+
+/* Akvárium a obchod */
+function tank() {
+  const own = ITEMS.filter(i => st.owned.includes(i.id));
+  let s = 1;
+  const rand = () => (s = s * 16807 % 2147483647) / 2147483647;
+  const dots = Array.from({length: 70}, () => `<circle cx="${(rand() * 800).toFixed(0)}" cy="${(336 + rand() * 60).toFixed(0)}" r="${(1 + rand() * 2).toFixed(1)}"/>`).join('');
+  const bubbles = Array.from({length: 12}, (_, i) => `<circle class="bub" cx="${(40 + rand() * 720).toFixed(0)}" cy="${380 + rand() * 20}" r="${(2 + rand() * 5).toFixed(1)}" style="animation-duration:${(6 + rand() * 6).toFixed(1)}s;animation-delay:${(-rand() * 10).toFixed(1)}s"/>`).join('');
+  const deco = own.filter(i => i.kind === 'deco').flatMap(i => i.at.map(([x, w, h]) =>
+    `<use href="#it-${i.id}" x="${x}" y="${352 - h}" width="${w}" height="${h}"${i.sway ? ' class="sway"' : ''}/>`)).join('');
+  const fish = own.filter(i => i.kind !== 'deco').map((i, n) => {
+    const h = i.w * i.vb[1] / i.vb[0];
+    if (i.kind === 'drift') return `<g transform="translate(${i.x} ${i.y})"><g class="bob" style="animation-duration:4.5s"><use href="#it-${i.id}" width="${i.w}" height="${h}"/></g></g>`;
+    return `<g transform="translate(0 ${i.y})"><g class="bob" style="animation-delay:${-n * .7}s"><g class="swim" style="animation-duration:${i.dur}s;animation-delay:${i.delay}s;--x:${120 + n * 130}px"><use href="#it-${i.id}" y="${-h / 2}" width="${i.w}" height="${h}"/></g></g></g>`;
+  }).join('');
+  $('tank').innerHTML = `<rect width="800" height="400" fill="url(#gWater)"/>
+    <g fill="#fff" opacity=".07"><polygon points="110,0 180,0 330,400 230,400"/><polygon points="380,0 420,0 520,400 460,400"/><polygon points="600,0 680,0 760,400 650,400"/></g>
+    <path d="M0 300Q80 240 170 270T360 250T560 262T800 240V340H0Z" fill="#0b5e85" opacity=".55"/>
+    <path d="M0 336Q200 316 400 332T800 326V400H0Z" fill="url(#gSand)"/><g fill="#c49a58" opacity=".6">${dots}</g>
+    ${deco}${fish}<g fill="none" stroke="#e8fbff" stroke-width="1.5" opacity=".8">${bubbles}</g>`;
+  $('owned').textContent = `V akváriu ${own.length} z ${ITEMS.length}`;
+}
+function shop() {
+  $('shop').innerHTML = ITEMS.filter(i => i.price > 0).map(i => {
+    const own = st.owned.includes(i.id), can = st.coins >= i.price;
+    const label = own ? 'V akváriu ✓' : can ? `Koupit za ${i.price}` : `Chybí ${i.price - st.coins} mincí`;
+    return `<li class="it${own ? ' own' : ''}"><svg viewBox="0 0 ${i.vb[0]} ${i.vb[1]}" aria-hidden="true"><use href="#it-${i.id}"/></svg><div><b>${i.name}</b><span>${i.kind === 'deco' ? 'Dekorace' : 'Obyvatel'} · ${i.price} mincí</span></div><button data-id="${i.id}"${own || !can ? ' disabled' : ''}>${label}</button></li>`;
+  }).join('');
+}
+$('shop').addEventListener('click', e => {
+  const b = e.target.closest('button[data-id]'); if (!b) return;
+  const it = ITEMS.find(i => i.id === b.dataset.id);
+  if (!it || st.owned.includes(it.id) || st.coins < it.price) return;
+  st.coins -= it.price; st.owned.push(it.id); save();
+  coins(); tank(); shop(); toast(`${it.name} je v akváriu`);
+});
+
+/* Ovládání: tažení, klepnutí a klávesnice */
+let down = null;
+function cellAt(e) {
+  const b = board.getBoundingClientRect();
+  const c = Math.floor((e.clientX - b.left) / b.width * N), r = Math.floor((e.clientY - b.top) / b.height * N);
+  return r >= 0 && r < N && c >= 0 && c < N ? [r, c] : null;
+}
+function tap(p) {
+  if (busy || lv.over) return;
+  if (sel && Math.abs(sel[0] - p[0]) + Math.abs(sel[1] - p[1]) === 1) { const s = sel; setSel(null); attempt(s, p); }
+  else setSel(sel && sel[0] === p[0] && sel[1] === p[1] ? null : p);
+}
+board.addEventListener('pointerdown', e => {
+  if (busy || lv.over) return;
+  const p = cellAt(e); if (!p) return;
+  down = {p, x: e.clientX, y: e.clientY};
+  try { board.setPointerCapture(e.pointerId); } catch (err) {}
+});
+board.addEventListener('pointermove', e => {
+  if (!down) return;
+  const dx = e.clientX - down.x, dy = e.clientY - down.y, th = board.clientWidth / N * .35;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < th) return;
+  const [r, c] = down.p; down = null;
+  const t = Math.abs(dx) > Math.abs(dy) ? [r, c + Math.sign(dx)] : [r + Math.sign(dy), c];
+  if (t[0] >= 0 && t[0] < N && t[1] >= 0 && t[1] < N) { setSel(null); attempt([r, c], t); }
+});
+board.addEventListener('pointerup', () => { if (!down) return; const p = down.p; down = null; tap(p); });
+board.addEventListener('pointercancel', () => { down = null; });
+board.addEventListener('keydown', e => {
+  const d = {ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1]}[e.key];
+  if (d) { e.preventDefault(); kc = [Math.min(N - 1, Math.max(0, kc[0] + d[0])), Math.min(N - 1, Math.max(0, kc[1] + d[1]))]; markKc(); }
+  else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); tap(kc); }
+});
+board.addEventListener('focus', markKc);
+board.addEventListener('blur', markKc);
+$('restart').addEventListener('click', () => { if (!busy) startLevel(lv.n); });
+let resetArmed = false;
+$('reset').addEventListener('click', e => {
+  if (!resetArmed) { resetArmed = true; e.target.textContent = 'Opravdu smazat postup? Klikni znovu'; setTimeout(() => { resetArmed = false; e.target.textContent = 'Začít úplně od začátku'; }, 4000); return; }
+  resetArmed = false; e.target.textContent = 'Začít úplně od začátku';
+  try { localStorage.removeItem(KEY); } catch (err) {}
+  st = null; load(null); coins(); tank(); shop(); startLevel(st.level);
+});
+
+/* Start hry */
+function start(data) {
+  load(data); coins(); tank(); shop(); startLevel(st.level);
+}
+window.claude?.hot?.snapshot?.(() => ({st}));
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
